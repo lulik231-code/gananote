@@ -1,0 +1,12 @@
+{
+  "name": "Gananote",
+  "short_name": "Gananote",
+  "description": "מערכת חכמה לניהול גני ילדים עם תצפיות AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#3d7ab5",
+  "dir": "rtl",
+  "lang": "he",
+  "icons": [{ "src": "/favicon.ico", "sizes": "64x64", "type": "image/x-icon" }]
+}
