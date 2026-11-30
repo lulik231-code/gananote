@@ -118,3 +118,17 @@
 .animate-shake {
   animation: shake 0.5s ease-in-out;
 }
+
+/* Printing the filled form as PDF: hide the app and show only the rendered document */
+@media print {
+  body.printing-form > *:not(#form-print-root) {
+    display: none !important;
+  }
+  body.printing-form #form-print-root {
+    display: block !important;
+  }
+  body.printing-form #form-print-root section.docx {
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+}

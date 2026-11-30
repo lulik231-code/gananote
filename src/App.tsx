@@ -20,6 +20,7 @@ import Reports from "./pages/Reports";
 import ChildProfile from "./pages/ChildProfile";
 import ReadinessTracker from "./pages/ReadinessTracker";
 import Deadlines from "./pages/Deadlines";
+import Forms from "./pages/Forms";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -48,6 +49,7 @@ const App = () => (
                 <Route path="/observations" element={protectedPage(<Observations />)} />
                 <Route path="/reports" element={protectedPage(<Reports />)} />
                 <Route path="/children/:id" element={protectedPage(<ChildProfile />)} />
+                <Route path="/forms" element={protectedPage(<Forms />)} />
                 <Route path="/readiness" element={protectedPage(<ReadinessTracker />)} />
                 <Route path="/deadlines" element={protectedPage(<Deadlines />)} />
                 <Route path="/admin" element={protectedPage(<Admin />, true)} />

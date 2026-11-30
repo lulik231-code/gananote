@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Home, MessageSquare, FileText, LogOut, Shield, GraduationCap, ShieldCheck, Lock, KeyRound, CalendarClock } from "lucide-react";
+import { Home, MessageSquare, FileText, LogOut, Shield, GraduationCap, ShieldCheck, Lock, KeyRound, CalendarClock, ClipboardList } from "lucide-react";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +17,7 @@ const navItems = [
   { to: "/observations", label: "תצפיות", icon: MessageSquare },
   { to: "/reports", label: "דוחות", icon: FileText },
   { to: "/readiness", label: "מוכנות", icon: GraduationCap },
+  { to: "/forms", label: "טפסים", icon: ClipboardList },
   { to: "/deadlines", label: "מועדים", icon: CalendarClock },
 ];
 
