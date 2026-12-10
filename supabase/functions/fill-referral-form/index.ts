@@ -188,6 +188,7 @@ serve(async (req) => {
     return json({ sections, observation_count: logs.length });
   } catch (e) {
     console.error("fill-referral-form error:", e);
-    return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
+    const unauthorized = e instanceof Error && (e.message === "Unauthorized" || e.message === "Missing authorization");
+    return json({ error: unauthorized ? "נדרשת התחברות מחדש." : "אירעה שגיאה. נסי שוב בעוד רגע." }, unauthorized ? 401 : 500);
   }
 });
