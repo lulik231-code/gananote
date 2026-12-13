@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Calendar, Users, Pencil, Trash2, Star, Mic, MicOff, Search } from "lucide-react";
+import { Plus, Calendar, Users, Pencil, Trash2, Star, Search } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { calculateAge, isMaturityCandidate } from "@/lib/child-utils";
@@ -16,7 +16,6 @@ import { usePrivacy } from "@/contexts/PrivacyContext";
 import { getDeletionNotifications } from "@/lib/retention-utils";
 import { RetentionNotifications } from "@/components/RetentionNotifications";
 import { ExcelImport } from "@/components/ExcelImport";
-import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import type { Tables } from "@/integrations/supabase/types";
 
 type SchoolYear = Tables<"school_years">;
@@ -38,23 +37,6 @@ const Index = () => {
   const [editingChild, setEditingChild] = useState<Child | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [childForm, setChildForm] = useState(emptyForm);
-  const [notesLiveTranscript, setNotesLiveTranscript] = useState("");
-
-  const onNotesResult = useCallback((transcript: string) => {
-    setNotesLiveTranscript(transcript);
-  }, []);
-
-  const { isListening: notesListening, isSupported: notesSupported, toggle: toggleNotesRecording } = useSpeechRecognition({
-    lang: "he-IL",
-    onResult: onNotesResult,
-  });
-
-  useEffect(() => {
-    if (!notesListening && notesLiveTranscript) {
-      setChildForm((prev) => ({ ...prev, notes: (prev.notes ? prev.notes + " " : "") + notesLiveTranscript }));
-      setNotesLiveTranscript("");
-    }
-  }, [notesListening, notesLiveTranscript]);
 
   const fetchSchoolYears = async () => {
     if (!user) return;
@@ -332,23 +314,10 @@ const Index = () => {
                         <Label>הערות</Label>
                         <div className="relative">
                           <Input
-                            value={notesListening ? childForm.notes + (notesLiveTranscript ? " " + notesLiveTranscript : "") : childForm.notes}
+                            value={childForm.notes}
                             onChange={(e) => setChildForm({ ...childForm, notes: e.target.value })}
-                            disabled={notesListening}
                           />
-                          {notesSupported && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className={`absolute left-1 top-1/2 -translate-y-1/2 h-7 w-7 ${notesListening ? "text-destructive animate-pulse" : "text-muted-foreground"}`}
-                              onClick={toggleNotesRecording}
-                            >
-                              {notesListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                            </Button>
-                          )}
                         </div>
-                        {notesListening && <p className="text-xs text-destructive animate-pulse">מקליט...</p>}
                       </div>
                       <Button onClick={saveChild} className="w-full">
                         {editingChild ? "עדכון" : "הוספה"}

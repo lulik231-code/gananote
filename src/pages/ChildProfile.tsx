@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, ArrowRight, Send, Loader2, Bot, User as UserIcon, Star, Mic, MicOff } from "lucide-react";
+import { Trash2, ArrowRight, Send, Loader2, Bot, User as UserIcon, Star } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import { categoryLabels, categoryColors } from "@/lib/categories";
@@ -16,7 +16,6 @@ import { usePrivacy } from "@/contexts/PrivacyContext";
 import { DevelopmentalStatusBadge, type DevelopmentalStatus } from "@/components/DevelopmentalStatusBadge";
 import { DevelopmentalAlertModal } from "@/components/DevelopmentalAlertModal";
 import { AIPedagogicalRecommendations } from "@/components/AIPedagogicalRecommendations";
-import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { deanonymizeText } from "@/lib/pii-anonymizer";
 
 type Child = any; // children_identity view
@@ -40,23 +39,6 @@ const ChildProfile = () => {
   });
   const [alertShown, setAlertShown] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const [chatLiveTranscript, setChatLiveTranscript] = useState("");
-
-  const onChatSpeechResult = useCallback((transcript: string) => {
-    setChatLiveTranscript(transcript);
-  }, []);
-
-  const { isListening: chatListening, isSupported: chatSupported, toggle: toggleChatRecording } = useSpeechRecognition({
-    lang: "he-IL",
-    onResult: onChatSpeechResult,
-  });
-
-  useEffect(() => {
-    if (!chatListening && chatLiveTranscript) {
-      setChatInput((prev) => (prev ? prev + " " : "") + chatLiveTranscript);
-      setChatLiveTranscript("");
-    }
-  }, [chatListening, chatLiveTranscript]);
 
   useEffect(() => {
     if (!id) return;
@@ -344,22 +326,11 @@ const ChildProfile = () => {
                 <div className="relative flex-1">
                   <Input
                     placeholder="שאלי שאלה..."
-                    value={chatListening ? chatInput + (chatLiveTranscript ? " " + chatLiveTranscript : "") : chatInput}
+                    value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendChat()}
-                    disabled={chatLoading || chatListening}
+                    disabled={chatLoading}
                   />
-                  {chatSupported && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className={`absolute left-1 top-1/2 -translate-y-1/2 h-7 w-7 ${chatListening ? "text-destructive animate-pulse" : "text-muted-foreground"}`}
-                      onClick={toggleChatRecording}
-                    >
-                      {chatListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                    </Button>
-                  )}
                 </div>
                 <Button size="icon" onClick={sendChat} disabled={!chatInput.trim() || chatLoading}>
                   <Send className="h-4 w-4" />

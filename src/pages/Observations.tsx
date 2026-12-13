@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
@@ -7,11 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MessageSquare, Send, Loader2, Trash2, Sparkles, Mic, MicOff } from "lucide-react";
+import { MessageSquare, Send, Loader2, Trash2, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { categoryLabels, categoryColors } from "@/lib/categories";
 import { usePrivacy } from "@/contexts/PrivacyContext";
-import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { anonymizeText, deanonymizeText } from "@/lib/pii-anonymizer";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -26,24 +25,7 @@ const Observations = () => {
   const { toast } = useToast();
   const [text, setText] = useState("");
   const { maskName } = usePrivacy();
-  const [liveTranscript, setLiveTranscript] = useState("");
   const [classifying, setClassifying] = useState(false);
-
-  const onSpeechResult = useCallback((transcript: string) => {
-    setLiveTranscript(transcript);
-  }, []);
-
-  const { isListening, isSupported, toggle: toggleRecording } = useSpeechRecognition({
-    lang: "he-IL",
-    onResult: onSpeechResult,
-  });
-
-  useEffect(() => {
-    if (!isListening && liveTranscript) {
-      setText((prev) => (prev ? prev + " " : "") + liveTranscript);
-      setLiveTranscript("");
-    }
-  }, [isListening, liveTranscript]);
 
   const [children, setChildren] = useState<Child[]>([]);
   const [observations, setObservations] = useState<Observation[]>([]);
@@ -219,27 +201,13 @@ const Observations = () => {
             <div className="relative">
               <Textarea
                 placeholder='לדוגמה: "נועם בנה מגדל גבוה מאוד מקוביות ושיתף את חבריו בבנייה"'
-                value={isListening ? text + (liveTranscript ? (text ? " " : "") + liveTranscript : "") : text}
+                value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={3}
                 className="resize-none pl-14"
-                readOnly={isListening}
               />
-              {isSupported && (
-                <Button
-                  type="button"
-                  variant={isListening ? "destructive" : "outline"}
-                  size="icon"
-                  className={`absolute left-2 top-2 h-9 w-9 rounded-full ${isListening ? "animate-pulse" : ""}`}
-                  onClick={toggleRecording}
-                  title={isListening ? "עצור הקלטה" : "התחל הקלטה"}
-                >
-                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                </Button>
-              )}
             </div>
-            {isListening && <p className="text-sm text-primary animate-pulse">מקליט... דברי כעת</p>}
-            <Button onClick={classifyText} disabled={!text.trim() || classifying || isListening} className="gap-2">
+            <Button onClick={classifyText} disabled={!text.trim() || classifying} className="gap-2">
               {classifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {classifying ? "מסווג..." : "סווג"}
             </Button>
