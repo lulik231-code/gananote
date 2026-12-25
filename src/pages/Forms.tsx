@@ -7,8 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { DOMAINS } from "@/lib/domains";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ClipboardList, Download, Loader2, Sparkles, Eraser, ShieldCheck } from "lucide-react";
+import { ClipboardList, Download, Loader2, Sparkles, Eraser, ShieldCheck, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { fillReferralDocx, emptyReferralValues, type ReferralValues } from "@/lib/forms/referralForm";
@@ -23,6 +26,8 @@ const FILL_FUNCTION =
     ? "fill-referral-form-preview"
     : "fill-referral-form");
 const MAX_INSTRUCTION = 2000;
+
+const STEPS = ["בחירת טופס וילד", "סקירת המידע הקיים", "שאלות השלמה", "טיוטה ועריכה", "בדיקה והורדה"];
 
 const SECTIONS: { key: keyof ReferralValues; label: string; rows: number }[] = [
   { key: "reason", label: "סיבת ההפניה", rows: 4 },
@@ -51,6 +56,10 @@ const Forms = () => {
   const [instruction, setInstruction] = useState("");
   const [questions, setQuestions] = useState<string[]>([]);
   const [answers, setAnswers] = useState<string[]>([]);
+  // What the AI wrote per section, to tell untouched drafts from sections the teacher edited
+  const [aiText, setAiText] = useState<Record<string, string>>({});
+  const [approved, setApproved] = useState(false);
+  const [obsByCategory, setObsByCategory] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (!user) return;
@@ -72,7 +81,29 @@ const Forms = () => {
       });
   }, [user]);
 
-  const set = (key: keyof ReferralValues, v: string) => setValues((prev) => ({ ...prev, [key]: v }) as ReferralValues);
+  const set = (key: keyof ReferralValues, v: string) => {
+    setApproved(false);
+    setValues((prev) => ({ ...prev, [key]: v }) as ReferralValues);
+  };
+
+  // Step 2: show what is already documented for the chosen child, by area
+  useEffect(() => {
+    if (!childId) {
+      setObsByCategory({});
+      return;
+    }
+    supabase
+      .from("pedagogical_logs" as any)
+      .select("category")
+      .eq("child_id", childId)
+      .then(({ data }: any) => {
+        const counts: Record<string, number> = {};
+        (data || []).forEach((o: any) => {
+          counts[o.category] = (counts[o.category] || 0) + 1;
+        });
+        setObsByCategory(counts);
+      });
+  }, [childId]);
 
   const clearAll = () => {
     setValues(emptyReferralValues);
@@ -81,6 +112,8 @@ const Forms = () => {
     setInstruction("");
     setQuestions([]);
     setAnswers([]);
+    setAiText({});
+    setApproved(false);
   };
 
   // Nothing is kept: leaving the page drops everything held in memory
@@ -96,6 +129,8 @@ const Forms = () => {
     setInstruction("");
     setQuestions([]);
     setAnswers([]);
+    setAiText({});
+    setApproved(false);
     const c = children.find((x) => x.id === id);
     if (!c) return;
     const today = formatDate(new Date());
@@ -136,6 +171,13 @@ const Forms = () => {
         return;
       }
       const sections = data.sections as Record<string, string>;
+      const written: Record<string, string> = {};
+      for (const s of SECTIONS) {
+        const t = withName(sections[s.key] || "");
+        if (t.trim()) written[s.key] = t;
+      }
+      setAiText(written);
+      setApproved(false);
       setValues((prev) => {
         const next = { ...prev } as any;
         for (const s of SECTIONS) {
@@ -212,7 +254,7 @@ const Forms = () => {
 
   return (
     <AppLayout>
-      <div className="md:mr-56 space-y-6 max-w-3xl">
+      <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex items-center gap-3">
           <ClipboardList className="h-6 w-6 text-primary" />
           <h1 className="text-2xl font-heading font-bold">טפסים</h1>
@@ -225,6 +267,31 @@ const Forms = () => {
             "ניקוי". שם הילד/ה לא נשלח לשירות הבינה המלאכותית, גם כשהוא מופיע בהנחיה או בהשלמות שלך.
           </p>
         </div>
+
+        <ol className="grid grid-cols-5 gap-1" aria-label="שלבי מילוי הטופס">
+          {STEPS.map((label, i) => {
+            const current = !childId ? 0 : questions.length > 0 ? 2 : aiFilled ? (approved ? 4 : 3) : 1;
+            const done = i < current;
+            return (
+              <li
+                key={label}
+                aria-current={i === current ? "step" : undefined}
+                className={`flex flex-col items-center gap-1 rounded-lg p-2 text-center text-xs ${
+                  i === current ? "bg-accent font-semibold" : "text-muted-foreground"
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border text-sm ${
+                    done ? "border-foreground bg-foreground text-background" : "border-foreground/40"
+                  }`}
+                >
+                  {done ? <Check className="h-4 w-4" /> : i + 1}
+                </span>
+                {label}
+              </li>
+            );
+          })}
+        </ol>
 
         <Card>
           <CardHeader>
@@ -256,6 +323,27 @@ const Forms = () => {
                 ניקוי
               </Button>
             </div>
+            {childId && (
+              <div className="rounded-lg border border-foreground/20 p-3 space-y-2" aria-label="סקירת המידע הקיים">
+                <p className="text-sm font-medium">המידע הקיים מהתצפיות</p>
+                <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2 text-sm">
+                  {DOMAINS.map((d) => {
+                    const n = d.categories.reduce((sum, c) => sum + (obsByCategory[c] || 0), 0);
+                    return (
+                      <li key={d.key} className="flex items-center justify-between">
+                        <span>{d.label}</span>
+                        <span className={n === 0 ? "text-muted-foreground" : "font-medium"}>
+                          {n === 0 ? "אין עדיין תיעוד" : `${n} תצפיות`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  בתחום שאין בו תיעוד, הסעיף יישאר ריק או יסומן כנדרש מידע נוסף. היעדר תיעוד אינו מעיד על קושי או על תקינות.
+                </p>
+              </div>
+            )}
             {childId && (
               <div className="space-y-1">
                 <Label htmlFor="form-instruction">הנחיה למילוי (לא חובה)</Label>
@@ -356,7 +444,21 @@ const Forms = () => {
             {SECTIONS.map((s) => (
               <Card key={s.key}>
                 <CardContent className="pt-4 space-y-1">
-                  <Label>{s.label}</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label>{s.label}</Label>
+                    {(() => {
+                      const v = (values[s.key] as string) || "";
+                      if (!v.trim()) return <Badge variant="outline" className="border-warning text-foreground">נדרש מידע נוסף</Badge>;
+                      if (aiText[s.key] !== undefined && aiText[s.key] === v)
+                        return (
+                          <>
+                            <Badge variant="secondary">מבוסס תיעוד</Badge>
+                            <Badge variant="outline" className="border-gold text-foreground">ממתין לבדיקה</Badge>
+                          </>
+                        );
+                      return <Badge variant="secondary">הושלם על ידך</Badge>;
+                    })()}
+                  </div>
                   {aiFilled && (s.key === "independence" || s.key === "shortDescription") && (
                     <p className="text-xs text-muted-foreground">
                       אם לא תועד קושי, הנוסח כאן מתאר התפתחות תקינה ואינו מבוסס על תיעוד. יש לאמת לפני ההורדה.
@@ -367,12 +469,18 @@ const Forms = () => {
               </Card>
             ))}
 
+            <div className="flex items-start gap-3 rounded-lg border border-foreground/20 p-3">
+              <Checkbox id="form-approve" checked={approved} onCheckedChange={(c) => setApproved(c === true)} className="mt-1 h-5 w-5" />
+              <Label htmlFor="form-approve" className="text-sm font-normal leading-6">
+                עברתי על כל הסעיפים, ערכתי לפי הצורך, ואני מאשרת את המסמך להורדה.
+              </Label>
+            </div>
             <div className="flex flex-wrap gap-3">
-              <Button onClick={downloadWord} disabled={!!busy} className="gap-2">
+              <Button onClick={downloadWord} disabled={!!busy || !approved} className="gap-2">
                 {busy === "word" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 הורדה כקובץ וורד
               </Button>
-              <Button variant="outline" onClick={downloadPdf} disabled={!!busy} className="gap-2">
+              <Button variant="outline" onClick={downloadPdf} disabled={!!busy || !approved} className="gap-2">
                 {busy === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 הורדה כ-PDF
               </Button>

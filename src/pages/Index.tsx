@@ -215,7 +215,7 @@ const Index = () => {
 
   return (
     <AppLayout>
-      <div className="md:mr-56 space-y-6">
+      <div className="space-y-6">
         <RetentionNotifications notifications={retentionNotifications} />
 
         <div className="flex flex-wrap items-center gap-3">

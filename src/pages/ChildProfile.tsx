@@ -7,7 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, ArrowRight, Send, Loader2, Bot, User as UserIcon, Star } from "lucide-react";
+import { Trash2, ArrowRight, Send, Loader2, Bot, User as UserIcon, Star, PenLine, Archive } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import { categoryLabels, categoryColors } from "@/lib/categories";
@@ -17,10 +18,15 @@ import { DevelopmentalStatusBadge, type DevelopmentalStatus } from "@/components
 import { DevelopmentalAlertModal } from "@/components/DevelopmentalAlertModal";
 import { AIPedagogicalRecommendations } from "@/components/AIPedagogicalRecommendations";
 import { deanonymizeText } from "@/lib/pii-anonymizer";
+import { DOMAINS } from "@/lib/domains";
 
 type Child = any; // children_identity view
 type Observation = any; // pedagogical_logs
 type ChatMsg = { role: "user" | "assistant"; content: string };
+
+const STALE_DAYS = 60;
+const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+const fmt = (iso: string) => new Date(iso).toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "2-digit" });
 
 const ChildProfile = () => {
   const { id } = useParams<{ id: string }>();
@@ -38,6 +44,11 @@ const ChildProfile = () => {
     category: "",
   });
   const [alertShown, setAlertShown] = useState(false);
+  const [yearName, setYearName] = useState("");
+  const [isArchive, setIsArchive] = useState(false);
+  const [domainFilter, setDomainFilter] = useState("all");
+  const [periodFilter, setPeriodFilter] = useState("all");
+  const [toneFilter, setToneFilter] = useState("all");
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,7 +59,20 @@ const ChildProfile = () => {
       .eq("id", id)
       .single()
       .then(({ data }: any) => {
-        if (data) setChild(data);
+        if (data) {
+          setChild(data);
+          // Show which school year this card belongs to, and flag older years
+          supabase
+            .from("school_years")
+            .select("id, name, created_at")
+            .eq("user_id", data.user_id)
+            .order("created_at", { ascending: false })
+            .then(({ data: years }) => {
+              if (!years) return;
+              setYearName(years.find((y) => y.id === data.school_year_id)?.name || "");
+              setIsArchive(years.length > 0 && years[0].id !== data.school_year_id);
+            });
+        }
       });
     supabase
       .from("pedagogical_logs" as any)
@@ -65,13 +89,14 @@ const ChildProfile = () => {
   }, [chatMessages]);
 
   // Quick indicator based on the observation text and, when present, the AI sentiment
-  const getDevStatus = (obs: Observation): DevelopmentalStatus => {
+  const getDevStatus = (obs: Observation): DevelopmentalStatus | null => {
     if (obs.sentiment === "concern") return "significant-gap";
-    if (obs.sentiment === "positive" || obs.sentiment === "neutral") return "age-appropriate";
+    if (obs.sentiment === "positive") return "age-appropriate";
     const text = (obs.parsed_text || obs.original_text).toLowerCase();
     if (text.includes("קושי") || text.includes("פער") || text.includes("נסיגה") || text.includes("לא מצליח")) return "significant-gap";
     if (text.includes("לעקוב") || text.includes("שיפור") || text.includes("מתחיל") || text.includes("חלקי")) return "needs-monitoring";
-    return "age-appropriate";
+    // No clear signal: show no label rather than assuming everything is fine
+    return null;
   };
 
   useEffect(() => {
@@ -90,7 +115,8 @@ const ChildProfile = () => {
   const deleteObservation = async (obsId: string) => {
     const { error } = await supabase.from("pedagogical_logs" as any).delete().eq("id", obsId);
     if (error) {
-      toast({ title: "שגיאה", description: error.message, variant: "destructive" });
+      console.error("Delete observation error:", error);
+      toast({ title: "לא הצלחנו למחוק את התצפית", description: "נסי שוב בעוד רגע", variant: "destructive" });
       return;
     }
     setObservations((prev) => prev.filter((o) => o.id !== obsId));
@@ -181,7 +207,7 @@ const ChildProfile = () => {
   if (!child) {
     return (
       <AppLayout>
-        <div className="md:mr-56 flex items-center justify-center py-12">
+        <div className="flex items-center justify-center py-12">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       </AppLayout>
@@ -191,8 +217,25 @@ const ChildProfile = () => {
   const maturity = child.birth_date ? isMaturityCandidate(child.birth_date) : false;
   const age = child.birth_date ? calculateAge(child.birth_date) : null;
 
+  const domainStats = DOMAINS.map((d) => {
+    const list = observations.filter((o) => d.categories.includes(o.category));
+    const last = list.length > 0 ? list[0].observation_date : null; // newest first
+    return { ...d, count: list.length, last, stale: last ? daysSince(last) > STALE_DAYS : false };
+  });
+
+  const filteredObs = observations.filter((o) => {
+    if (domainFilter !== "all") {
+      const d = DOMAINS.find((x) => x.key === domainFilter);
+      if (!d || !d.categories.includes(o.category)) return false;
+    }
+    if (periodFilter !== "all" && daysSince(o.observation_date) > Number(periodFilter)) return false;
+    if (toneFilter === "unrated") return !o.sentiment;
+    if (toneFilter !== "all" && o.sentiment !== toneFilter) return false;
+    return true;
+  });
+
   const groupedObs: Record<string, Observation[]> = {};
-  observations.forEach((obs) => {
+  filteredObs.forEach((obs) => {
     const date = obs.observation_date;
     if (!groupedObs[date]) groupedObs[date] = [];
     groupedObs[date].push(obs);
@@ -200,14 +243,14 @@ const ChildProfile = () => {
 
   return (
     <AppLayout>
-      <div className="md:mr-56 space-y-6">
+      <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex items-center gap-3">
-          <Link to="/children">
-            <Button variant="ghost" size="icon">
+          <Link to="/children" aria-label="חזרה לרשימת הילדים">
+            <Button variant="ghost" size="icon" className="h-11 w-11">
               <ArrowRight className="h-5 w-5" />
             </Button>
           </Link>
-          <div>
+          <div className="flex-1">
             <h1 className="text-2xl font-heading font-bold flex items-center gap-2">
               {maskName(child.first_name, child.last_name)}
               {maturity && (
@@ -224,9 +267,56 @@ const ChildProfile = () => {
                   ילד/ת בשלות
                 </Badge>
               )}
+              {yearName && <span>• שנת לימודים: {yearName}</span>}
+              {isArchive && (
+                <Badge variant="outline" className="gap-1 border-gold text-foreground">
+                  <Archive className="h-3 w-3" />
+                  ארכיון
+                </Badge>
+              )}
             </div>
           </div>
+          <Button asChild className="h-11 gap-2">
+            <Link to="/observations">
+              <PenLine className="h-4 w-4" />
+              תיעוד חדש
+            </Link>
+          </Button>
         </div>
+
+        <section aria-labelledby="dev-picture" className="space-y-3">
+          <h2 id="dev-picture" className="text-lg font-heading font-semibold">
+            תמונה התפתחותית
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {domainStats.map((d) => (
+              <Card key={d.key} className="border-foreground/30">
+                <CardContent className="space-y-1 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">{d.label}</span>
+                    <span className="text-2xl font-bold">{d.count}</span>
+                  </div>
+                  {d.count === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {d.key === "independence" ? "אין עדיין תיעוד בתחום זה. כדאי להוסיף תיעוד בהקשרים נוספים." : "אין עדיין תיעוד בתחום זה."}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      תיעוד אחרון: {d.last && fmt(d.last)}
+                      {d.stale && " · לא נמצאו תצפיות עדכניות"}
+                    </p>
+                  )}
+                  {d.count > 0 && (
+                    <Button variant="link" className="h-11 px-0" onClick={() => setDomainFilter(d.key)}>
+                      לתצפיות בתחום
+                    </Button>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground">היעדר תיעוד אינו מעיד על קושי התפתחותי.</p>
+        </section>
 
         <AIPedagogicalRecommendations
           childName={`${child.first_name} ${child.last_name || ""}`.trim()}
@@ -237,9 +327,46 @@ const ChildProfile = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-4">
             <h2 className="text-lg font-heading font-semibold">ציר זמן תצפיות</h2>
+            <div className="grid grid-cols-3 gap-2">
+              <Select value={domainFilter} onValueChange={setDomainFilter}>
+                <SelectTrigger className="h-11" aria-label="סינון לפי תחום">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="min-h-[44px]">כל התחומים</SelectItem>
+                  {DOMAINS.filter((d) => d.categories.length > 0).map((d) => (
+                    <SelectItem key={d.key} value={d.key} className="min-h-[44px]">{d.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={toneFilter} onValueChange={setToneFilter}>
+                <SelectTrigger className="h-11" aria-label="סינון לפי טון">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="min-h-[44px]">כל הטונים</SelectItem>
+                  <SelectItem value="positive" className="min-h-[44px]">חיובי</SelectItem>
+                  <SelectItem value="neutral" className="min-h-[44px]">ניטרלי</SelectItem>
+                  <SelectItem value="concern" className="min-h-[44px]">מעורר דאגה</SelectItem>
+                  <SelectItem value="unrated" className="min-h-[44px]">ללא דירוג</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={periodFilter} onValueChange={setPeriodFilter}>
+                <SelectTrigger className="h-11" aria-label="סינון לפי תקופה">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="min-h-[44px]">כל התקופה</SelectItem>
+                  <SelectItem value="30" className="min-h-[44px]">30 ימים</SelectItem>
+                  <SelectItem value="90" className="min-h-[44px]">90 ימים</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             {Object.keys(groupedObs).length === 0 ? (
               <Card>
-                <CardContent className="py-8 text-center text-muted-foreground">עדיין לא נרשמו תצפיות עבור ילד/ה זו</CardContent>
+                <CardContent className="py-8 text-center text-muted-foreground">
+                  {observations.length === 0 ? "עדיין לא נרשמו תצפיות עבור ילד/ה זו" : "אין תצפיות שמתאימות לסינון"}
+                </CardContent>
               </Card>
             ) : (
               Object.entries(groupedObs).map(([date, obs]) => (
@@ -255,12 +382,12 @@ const ChildProfile = () => {
                       <CardContent className="py-3 space-y-1">
                         <div className="flex items-start justify-between">
                           <Badge className={categoryColors[o.category]}>{categoryLabels[o.category]}</Badge>
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => deleteObservation(o.id)}>
-                            <Trash2 className="h-3 w-3" />
+                          <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקת תצפית" onClick={() => deleteObservation(o.id)}>
+                            <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
                         <p className="text-sm">{deanonymizeText(o.parsed_text || o.original_text, child.first_name)}</p>
-                        <DevelopmentalStatusBadge status={getDevStatus(o)} />
+                        {getDevStatus(o) && <DevelopmentalStatusBadge status={getDevStatus(o)!} />}
                       </CardContent>
                     </Card>
                   ))}
