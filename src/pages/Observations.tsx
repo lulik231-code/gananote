@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MessageSquare, Send, Loader2, Trash2, Sparkles } from "lucide-react";
+import { MessageSquare, Send, Loader2, Trash2, PenLine, Save } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { categoryLabels, categoryColors } from "@/lib/categories";
 import { usePrivacy } from "@/contexts/PrivacyContext";
@@ -19,6 +19,8 @@ type Observation = any; // pedagogical_logs
 type SchoolYear = Tables<"school_years">;
 
 const VALID_SENTIMENTS = ["positive", "neutral", "concern"];
+const TONE_LABELS: Record<string, string> = { positive: "חיובי", neutral: "ניטרלי", concern: "מעורר דאגה" };
+const NO_TONE = "none";
 
 const Observations = () => {
   const { user } = useAuth();
@@ -39,6 +41,11 @@ const Observations = () => {
     matched_child_id: string | null;
   } | null>(null);
   const [disambiguationCandidates, setDisambiguationCandidates] = useState<Child[]>([]);
+  // New observation form: the child and the area can be chosen up front, and saving does not need AI
+  const [newChild, setNewChild] = useState("");
+  const [manualCategory, setManualCategory] = useState("");
+  const [tone, setTone] = useState<string>(NO_TONE);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -138,9 +145,11 @@ const Observations = () => {
         }
       }
 
-      setPendingResult({ ...data, matched_child_id });
+      setPendingResult({ ...data, matched_child_id: matched_child_id || newChild || null });
+      setTone(VALID_SENTIMENTS.includes(data.sentiment) ? data.sentiment : NO_TONE);
     } catch (e: any) {
-      toast({ title: "שגיאה בסיווג", description: e.message, variant: "destructive" });
+      console.error("Classify error:", e);
+      toast({ title: "לא הצלחנו לנסח את התצפית", description: "אפשר לנסות שוב, או לשמור אותה כפי שהיא בלי ניסוח.", variant: "destructive" });
     } finally {
       setClassifying(false);
     }
@@ -169,54 +178,120 @@ const Observations = () => {
       parsed_text: anonymizedParsed,
     };
     // The sentiment column exists only after the migration is applied; send it only when the AI returned one
-    if (pendingResult.sentiment && VALID_SENTIMENTS.includes(pendingResult.sentiment)) {
-      row.sentiment = pendingResult.sentiment;
-    }
+    if (VALID_SENTIMENTS.includes(tone)) row.sentiment = tone;
 
     const { error } = await supabase.from("pedagogical_logs" as any).insert(row);
 
     if (error) {
-      toast({ title: "שגיאה בשמירה", description: error.message, variant: "destructive" });
+      console.error("Save observation error:", error);
+      toast({ title: "התצפית לא נשמרה", description: "נסי שוב בעוד רגע. הטקסט שכתבת נשאר במקומו.", variant: "destructive" });
     } else {
-      toast({ title: "נשמר!", description: "התצפית נשמרה בהצלחה" });
+      toast({ title: "נשמר", description: "התצפית נשמרה בהצלחה" });
       setText("");
       setPendingResult(null);
+      setTone(NO_TONE);
       fetchObservations();
     }
   };
 
+  // Saves the teacher's own words as they are: no AI needed, original text only
+  const saveWithoutAI = async () => {
+    if (!user || !text.trim() || saving) return;
+    const child = children.find((c) => c.id === newChild);
+    if (!child || !manualCategory) {
+      toast({ title: "חסר מידע לשמירה", description: "בחרי ילד/ה ותחום, ואז שמרי.", variant: "destructive" });
+      return;
+    }
+    setSaving(true);
+    const row: Record<string, any> = {
+      user_id: user.id,
+      child_id: child.id,
+      category: manualCategory,
+      original_text: anonymizeText(text.trim(), child.first_name, child.last_name),
+      parsed_text: null,
+    };
+    if (VALID_SENTIMENTS.includes(tone)) row.sentiment = tone;
+    const { error } = await supabase.from("pedagogical_logs" as any).insert(row);
+    setSaving(false);
+    if (error) {
+      console.error("Save observation error:", error);
+      toast({ title: "התצפית לא נשמרה", description: "נסי שוב בעוד רגע. הטקסט שכתבת נשאר במקומו.", variant: "destructive" });
+      return;
+    }
+    toast({ title: "נשמר", description: "התצפית נשמרה כפי שכתבת אותה" });
+    setText("");
+    setTone(NO_TONE);
+    fetchObservations();
+  };
+
   const deleteObservation = async (id: string) => {
     const { error } = await supabase.from("pedagogical_logs" as any).delete().eq("id", id);
-    if (error) toast({ title: "שגיאה", description: error.message, variant: "destructive" });
-    else fetchObservations();
+    if (error) {
+      console.error("Delete observation error:", error);
+      toast({ title: "לא הצלחנו למחוק את התצפית", description: "נסי שוב בעוד רגע", variant: "destructive" });
+    } else fetchObservations();
   };
 
   return (
     <AppLayout>
       <div className="space-y-6">
         <div className="flex items-center gap-3">
-          <Sparkles className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-heading font-bold">תצפיות חכמות</h1>
+          <PenLine className="h-6 w-6" strokeWidth={1.5} />
+          <h1 className="text-2xl font-heading font-bold">תצפית חדשה</h1>
         </div>
 
-        <Card className="animate-fade-in">
+        <Card className="animate-fade-in border-foreground/30">
           <CardHeader>
-            <CardTitle className="text-base">כתבי תצפית חופשית, והבינה המלאכותית תסווג אוטומטית</CardTitle>
+            <CardTitle className="text-lg">כתבי תצפית</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="relative">
-              <Textarea
-                placeholder='לדוגמה: "נועם בנה מגדל גבוה מאוד מקוביות ושיתף את חבריו בבנייה"'
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={3}
-                className="resize-none pl-14"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Select value={newChild} onValueChange={setNewChild}>
+                <SelectTrigger className="h-11" aria-label="בחירת ילד/ה">
+                  <SelectValue placeholder="בחרי ילד/ה (אפשר גם לתת ל-AI לזהות)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {children.map((c) => (
+                    <SelectItem key={c.id} value={c.id} className="min-h-[44px]">
+                      {maskName(c.first_name, c.last_name)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={manualCategory} onValueChange={setManualCategory}>
+                <SelectTrigger className="h-11" aria-label="בחירת תחום">
+                  <SelectValue placeholder="תחום (נדרש לשמירה בלי ניסוח)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(categoryLabels).map(([k, label]) => (
+                    <SelectItem key={k} value={k} className="min-h-[44px]">
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <Button onClick={classifyText} disabled={!text.trim() || classifying} className="gap-2">
-              {classifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              {classifying ? "מסווג..." : "סווג"}
-            </Button>
+            <Textarea
+              placeholder='לדוגמה: "נועם בנה מגדל גבוה מאוד מקוביות ושיתף את חבריו בבנייה"'
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={4}
+              className="resize-none text-base"
+              aria-label="תוכן התצפית"
+            />
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={saveWithoutAI} disabled={!text.trim() || saving || classifying} className="h-12 gap-2">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                שמירה כפי שכתבתי
+              </Button>
+              <Button variant="outline" onClick={classifyText} disabled={!text.trim() || classifying || saving} className="h-12 gap-2 border-foreground/40">
+                {classifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                {classifying ? "מנסחת..." : "ניסוח מקצועי"}
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              הניסוח המקצועי לא חובה. אפשר לשמור את התצפית בדיוק כפי שנכתבה, והמקור נשמר תמיד.
+            </p>
 
             {pendingResult && (
               <div className="rounded-lg border bg-muted/50 p-4 space-y-3 animate-fade-in">
@@ -276,10 +351,29 @@ const Observations = () => {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <span className="text-sm font-medium">ניסוח מקצועי:</span>
+                  <span className="text-sm font-medium">הנוסח שכתבת:</span>
+                  <p className="text-sm bg-card rounded p-2">{text}</p>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-sm font-medium">ניסוח מקצועי (הוצע על ידי AI):</span>
                   <p className="text-sm bg-card rounded p-2">{pendingResult.parsed_text}</p>
                 </div>
-                <Button onClick={saveObservation} size="sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">טון התצפית:</span>
+                  <Select value={tone} onValueChange={setTone}>
+                    <SelectTrigger className="h-11 w-44" aria-label="טון התצפית">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_TONE} className="min-h-[44px]">ללא דירוג</SelectItem>
+                      {Object.entries(TONE_LABELS).map(([k, label]) => (
+                        <SelectItem key={k} value={k} className="min-h-[44px]">{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span className="text-xs text-muted-foreground">אפשר לתקן את הדירוג.</span>
+                </div>
+                <Button onClick={saveObservation} className="h-12">
                   שמירת תצפית
                 </Button>
               </div>
@@ -324,8 +418,8 @@ const Observations = () => {
                       </Badge>
                       <span className="text-xs text-muted-foreground">{new Date(obs.observation_date).toLocaleDateString("he-IL")}</span>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => deleteObservation(obs.id)}>
-                      <Trash2 className="h-3.5 w-3.5" />
+                    <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקת תצפית" onClick={() => deleteObservation(obs.id)}>
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                   <p className="text-sm">{deanonymizeText(obs.parsed_text || obs.original_text, obs.children_identity?.first_name || "")}</p>

@@ -102,12 +102,38 @@ const Admin = () => {
     <AppLayout>
       <div className="space-y-6">
         <div className="flex items-center gap-3">
-          <Shield className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-heading font-bold">לוח בקרה: מנהל</h1>
+          <Shield className="h-6 w-6" strokeWidth={1.5} />
+          <h1 className="text-2xl font-heading font-bold">ניהול</h1>
         </div>
 
+        {users.some((u) => !u.is_active) && (
+          <Card className="border-gold">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg">ממתינות לאישור או מושעות ({users.filter((u) => !u.is_active).length})</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {users
+                .filter((u) => !u.is_active)
+                .map((u) => (
+                  <div key={u.user_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+                    <div>
+                      <p className="font-medium">{u.full_name || "-"}</p>
+                      <p className="text-sm text-muted-foreground" dir="ltr">{u.email}</p>
+                      <p className="text-xs text-muted-foreground">
+                        נרשמה ב-{new Date(u.created_at).toLocaleDateString("he-IL")}
+                      </p>
+                    </div>
+                    <Button className="h-11" onClick={() => toggleActive(u.user_id, u.is_active)}>
+                      אישור והפעלה
+                    </Button>
+                  </div>
+                ))}
+            </CardContent>
+          </Card>
+        )}
+
         {unread.length > 0 && (
-          <Card className="border-primary/30 bg-primary/5">
+          <Card className="border-gold bg-accent/40">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Bell className="h-5 w-5 text-primary" />
@@ -122,7 +148,7 @@ const Admin = () => {
                     <p className="text-sm text-muted-foreground">{n.message}</p>
                     <p className="text-xs text-muted-foreground mt-1">{new Date(n.created_at).toLocaleString("he-IL")}</p>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => markAsRead(n.id)}>
+                  <Button className="h-11" variant="outline" onClick={() => markAsRead(n.id)}>
                     <CheckCircle2 className="h-4 w-4 ml-1" />
                     סמן כנקרא
                   </Button>
