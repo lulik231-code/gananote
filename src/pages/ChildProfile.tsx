@@ -202,7 +202,7 @@ const ChildProfile = () => {
     <AppLayout>
       <div className="md:mr-56 space-y-6">
         <div className="flex items-center gap-3">
-          <Link to="/">
+          <Link to="/children">
             <Button variant="ghost" size="icon">
               <ArrowRight className="h-5 w-5" />
             </Button>

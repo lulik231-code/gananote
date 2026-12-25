@@ -9,6 +9,7 @@ import { AppLockProvider } from "@/contexts/AppLockContext";
 import { AppLockOverlay } from "@/components/AppLockOverlay";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Index from "./pages/Index";
+import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -45,7 +46,8 @@ const App = () => (
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/expired" element={<Expired />} />
-                <Route path="/" element={protectedPage(<Index />)} />
+                <Route path="/" element={protectedPage(<Home />)} />
+                <Route path="/children" element={protectedPage(<Index />)} />
                 <Route path="/observations" element={protectedPage(<Observations />)} />
                 <Route path="/reports" element={protectedPage(<Reports />)} />
                 <Route path="/children/:id" element={protectedPage(<ChildProfile />)} />

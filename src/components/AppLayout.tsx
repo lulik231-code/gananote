@@ -6,22 +6,30 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Home, MessageSquare, FileText, LogOut, Shield, GraduationCap, ShieldCheck, Lock, KeyRound, CalendarClock, ClipboardList } from "lucide-react";
+import { Home, Users, PenLine, FileText, LogOut, Shield, GraduationCap, ShieldCheck, Lock, KeyRound, CalendarDays, ClipboardList, MoreHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 
+// Five main areas. Reports, readiness and admin live under "more".
 const navItems = [
-  { to: "/", label: "ראשי", icon: Home },
-  { to: "/observations", label: "תצפיות", icon: MessageSquare },
-  { to: "/reports", label: "דוחות", icon: FileText },
-  { to: "/readiness", label: "מוכנות", icon: GraduationCap },
+  { to: "/", label: "בית", icon: Home },
+  { to: "/children", label: "ילדים", icon: Users },
+  { to: "/observations", label: "תיעוד", icon: PenLine },
   { to: "/forms", label: "טפסים", icon: ClipboardList },
-  { to: "/deadlines", label: "מועדים", icon: CalendarClock },
+  { to: "/deadlines", label: "יומן", icon: CalendarDays },
+];
+
+const moreNavItems = [
+  { to: "/reports", label: "דוחות", icon: FileText },
+  { to: "/readiness", label: "מוכנות לכיתה א׳", icon: GraduationCap },
 ];
 
 const adminNavItems = [{ to: "/admin", label: "ניהול", icon: Shield }];
+
+const isActivePath = (path: string, to: string) => (to === "/" ? path === "/" : path === to || path.startsWith(to + "/"));
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { profile, isAdmin, signOut } = useAuth();
@@ -34,7 +42,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
 
-  const allNav = isAdmin ? [...navItems, ...adminNavItems] : navItems;
+  const moreNav = isAdmin ? [...moreNavItems, ...adminNavItems] : moreNavItems;
+  const allNav = [...navItems, ...moreNav];
 
   const handleSetPin = () => {
     if (newPin.length !== 4 || !/^\d{4}$/.test(newPin)) {
@@ -59,7 +68,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-50 border-b bg-card/80 backdrop-blur-sm">
+      <header className="sticky top-0 z-50 border-b border-foreground/20 bg-card">
         <div className="container flex h-14 items-center justify-between px-4">
           <div className="flex items-center gap-3">
             <Link to="/" className="text-xl font-heading font-bold text-primary flex items-center gap-1.5">
@@ -108,7 +117,27 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             <span className="text-sm text-muted-foreground hidden sm:inline">
               {profile?.full_name || profile?.email}
             </span>
-            <Button variant="ghost" size="icon" onClick={signOut} title="התנתקות">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="עוד">
+                  <MoreHorizontal className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {moreNav.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <DropdownMenuItem key={item.to} asChild className="min-h-[44px] gap-2">
+                      <Link to={item.to}>
+                        <Icon className="h-4 w-4" />
+                        {item.label}
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="ghost" size="icon" className="h-11 w-11" onClick={signOut} title="התנתקות" aria-label="התנתקות">
               <LogOut className="h-4 w-4" />
             </Button>
           </div>
@@ -163,22 +192,33 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </DialogContent>
       </Dialog>
 
-      <main className="flex-1 container px-4 py-6">{children}</main>
+      <main className="flex-1 container px-4 py-6 md:pr-64">{children}</main>
 
-      <nav className="sticky bottom-0 border-t bg-card/95 backdrop-blur-sm md:hidden">
-        <div className="flex items-center justify-around py-2">
-          {allNav.map((item) => {
+      {location.pathname !== "/observations" && (
+        <Link
+          to="/observations"
+          aria-label="תיעוד מהיר"
+          className="fixed bottom-20 left-4 z-40 flex h-14 w-14 items-center justify-center rounded-full border-2 border-foreground bg-gold text-foreground shadow-md md:bottom-6"
+        >
+          <PenLine className="h-6 w-6" />
+        </Link>
+      )}
+
+      <nav className="sticky bottom-0 z-40 border-t border-foreground/20 bg-card md:hidden" aria-label="ניווט ראשי">
+        <div className="grid grid-cols-5">
+          {navItems.map((item) => {
             const Icon = item.icon;
-            const active = location.pathname === item.to;
+            const active = isActivePath(location.pathname, item.to);
             return (
               <Link
                 key={item.to}
                 to={item.to}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1 text-xs transition-colors ${
-                  active ? "text-primary font-medium" : "text-muted-foreground"
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-sm transition-colors ${
+                  active ? "bg-accent font-semibold text-foreground" : "text-muted-foreground"
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-5 w-5" strokeWidth={1.5} />
                 {item.label}
               </Link>
             );
@@ -190,14 +230,14 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <div className="flex flex-col gap-1">
           {allNav.map((item) => {
             const Icon = item.icon;
-            const active = location.pathname === item.to;
+            const active = isActivePath(location.pathname, item.to);
             return (
               <Link
                 key={item.to}
                 to={item.to}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
                   active
-                    ? "bg-primary/10 text-primary font-medium"
+                    ? "bg-accent text-foreground font-semibold"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >

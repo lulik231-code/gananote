@@ -74,14 +74,20 @@ const Observations = () => {
       .eq("user_id", user.id)
       .order("observation_date", { ascending: false })
       .limit(50) as any;
+    // A child row belongs to one school year, so limiting to this year's children keeps years apart.
     if (selectedChild !== "all") query = query.eq("child_id", selectedChild);
+    else query = query.in("child_id", children.map((c) => c.id));
+    if (selectedChild === "all" && children.length === 0) {
+      setObservations([]);
+      return;
+    }
     const { data } = await query;
     if (data) setObservations(data as any);
   };
 
   useEffect(() => {
     fetchObservations();
-  }, [user, selectedChild]);
+  }, [user, selectedChild, children]);
 
   const classifyText = async () => {
     if (!text.trim() || classifying) return;
