@@ -23,8 +23,10 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { anonymizeText, deanonymizeText } from "@/lib/pii-anonymizer";
 import { Illustration } from "@/components/Illustration";
+import { useIsArchiveYear } from "@/hooks/use-archive";
+import { ArchiveNotice } from "@/components/ArchiveNotice";
 
-type Child = { id: string; first_name: string; last_name: string | null };
+type Child = { id: string; first_name: string; last_name: string | null; school_year_id?: string };
 type Note = { id: string; meeting_date: string; summary: string; follow_up: string | null };
 
 const MAX_SUMMARY = 8000;
@@ -43,6 +45,7 @@ const ParentMeetings = () => {
   const { toast } = useToast();
   const { maskName } = usePrivacy();
   const [child, setChild] = useState<Child | null>(null);
+  const isArchive = useIsArchiveYear(child?.school_year_id);
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -62,7 +65,7 @@ const ParentMeetings = () => {
   const load = useCallback(async () => {
     if (!id) return;
     setFailed(false);
-    const { data: kid } = await supabase.from("children_identity" as any).select("id, first_name, last_name").eq("id", id).single();
+    const { data: kid } = await supabase.from("children_identity" as any).select("id, first_name, last_name, school_year_id").eq("id", id).single();
     if (kid) setChild(kid as unknown as Child);
     const { data, error } = await supabase
       .from("parent_meeting_notes" as any)
@@ -197,6 +200,8 @@ const ParentMeetings = () => {
           </Card>
         ) : (
           <>
+            {isArchive && <ArchiveNotice />}
+            {!isArchive && (
             <Card className="border-foreground/30">
               <CardHeader>
                 <CardTitle className="text-lg">רשמים משיחה חדשה</CardTitle>
@@ -235,6 +240,7 @@ const ParentMeetings = () => {
                 </Button>
               </CardContent>
             </Card>
+            )}
 
             <section className="space-y-3" aria-label="שיחות קודמות">
               <h2 className="text-lg font-heading font-semibold">שיחות קודמות</h2>
@@ -264,10 +270,10 @@ const ParentMeetings = () => {
                           <div className="flex items-start justify-between gap-2">
                             <p className="font-medium">{fmt(n.meeting_date)}</p>
                             <div className="flex">
-                              <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="עריכה" onClick={() => startEdit(n)}>
+                              <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="עריכה" disabled={isArchive} onClick={() => startEdit(n)}>
                                 <Pencil className="h-4 w-4" />
                               </Button>
-                              <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקה" onClick={() => setDeleteId(n.id)}>
+                              <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקה" disabled={isArchive} onClick={() => setDeleteId(n.id)}>
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </div>
