@@ -1,3 +1,4 @@
+import { Illustration } from "@/components/Illustration";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePrivacy } from "@/contexts/PrivacyContext";
@@ -450,7 +451,12 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
           <CardTitle className="text-base">הטפסים שלי</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {templates.length === 0 && <p className="text-sm text-muted-foreground">עדיין לא העלית טפסים.</p>}
+          {templates.length === 0 && (
+            <div className="text-center">
+              <Illustration name="my-forms" className="mx-auto h-32 w-auto" />
+              <p className="text-sm text-muted-foreground">עדיין לא העלית טפסים.</p>
+            </div>
+          )}
           {templates.map((t) => (
             <div key={t.id} className={`flex items-center justify-between gap-2 rounded-lg border p-2 ${t.id === templateId ? "border-foreground" : ""}`}>
               <button type="button" className="flex-1 text-right text-sm" onClick={() => selectTemplate(t.id)}>

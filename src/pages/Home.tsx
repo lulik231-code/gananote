@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { categoryLabels } from "@/lib/categories";
 import { PenLine, Users, CalendarDays, Archive, Loader2 } from "lucide-react";
+import { Illustration } from "@/components/Illustration";
 
 type Year = { id: string; name: string; is_active: boolean; created_at: string };
 type Child = { id: string; first_name: string; last_name: string | null };
@@ -312,7 +313,10 @@ const Home = () => {
                 </CardHeader>
                 <CardContent className="space-y-1">
                   {recentChildren.length === 0 ? (
-                    <p className="text-muted-foreground">עוד אין תצפיות בשנה הזו.</p>
+                    <div className="text-center">
+                      <Illustration name="empty-journal" className="mx-auto h-28 w-auto" />
+                      <p className="text-muted-foreground">עוד אין תצפיות בשנה הזו.</p>
+                    </div>
                   ) : (
                     recentChildren.map(({ child, date }) => (
                       <Link

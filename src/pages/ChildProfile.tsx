@@ -20,6 +20,7 @@ import { AIPedagogicalRecommendations } from "@/components/AIPedagogicalRecommen
 import { deanonymizeText } from "@/lib/pii-anonymizer";
 import { DOMAINS } from "@/lib/domains";
 import { ChildProgress } from "@/components/progress/ChildProgress";
+import { Illustration } from "@/components/Illustration";
 
 type Child = any; // children_identity view
 type Observation = any; // pedagogical_logs
@@ -294,9 +295,12 @@ const ChildProfile = () => {
         </div>
 
         <section aria-labelledby="dev-picture" className="space-y-3">
-          <h2 id="dev-picture" className="text-lg font-heading font-semibold">
-            תמונה התפתחותית
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="dev-picture" className="text-lg font-heading font-semibold">
+              תמונה התפתחותית
+            </h2>
+            <Illustration name="child-card" className="h-16 w-auto" />
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {domainStats.map((d) => (
               <Card key={d.key} className="border-foreground/30">
@@ -376,6 +380,7 @@ const ChildProfile = () => {
             {Object.keys(groupedObs).length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-muted-foreground">
+                  {observations.length === 0 && <Illustration name="empty-journal" className="mx-auto mb-2 h-28 w-auto" />}
                   {observations.length === 0 ? "עדיין לא נרשמו תצפיות עבור ילד/ה זו" : "אין תצפיות שמתאימות לסינון"}
                 </CardContent>
               </Card>

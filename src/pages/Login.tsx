@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Illustration } from "@/components/Illustration";
 import { useToast } from "@/hooks/use-toast";
 import { GoogleButton } from "./GoogleButton";
 
@@ -37,6 +38,7 @@ const Login = () => {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md animate-fade-in">
         <CardHeader className="text-center">
+          <Illustration name="login" className="mx-auto h-32 w-auto" />
           <CardTitle className="text-3xl font-heading font-bold">Gananote</CardTitle>
           <CardDescription className="text-base">כניסה למערכת</CardDescription>
         </CardHeader>

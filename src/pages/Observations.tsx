@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MessageSquare, Send, Loader2, Trash2, PenLine, Save } from "lucide-react";
+import { Send, Loader2, Trash2, PenLine, Save } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { categoryLabels, categoryColors } from "@/lib/categories";
 import { usePrivacy } from "@/contexts/PrivacyContext";
+import { Illustration } from "@/components/Illustration";
 import { anonymizeText, deanonymizeText } from "@/lib/pii-anonymizer";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -242,7 +243,10 @@ const Observations = () => {
 
         <Card className="animate-fade-in border-foreground/30">
           <CardHeader>
-            <CardTitle className="text-lg">כתבי תצפית</CardTitle>
+            <div className="flex items-center justify-between gap-3">
+              <CardTitle className="text-lg">כתבי תצפית</CardTitle>
+              <Illustration name="new-observation" className="h-16 w-auto" />
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -402,7 +406,7 @@ const Observations = () => {
           {observations.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12">
-                <MessageSquare className="h-12 w-12 text-muted-foreground mb-4" />
+                <Illustration name="empty-journal" className="mb-3 h-32 w-auto" />
                 <p className="text-muted-foreground">עדיין לא נרשמו תצפיות</p>
               </CardContent>
             </Card>

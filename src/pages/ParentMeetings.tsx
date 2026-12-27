@@ -22,6 +22,7 @@ import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { anonymizeText, deanonymizeText } from "@/lib/pii-anonymizer";
+import { Illustration } from "@/components/Illustration";
 
 type Child = { id: string; first_name: string; last_name: string | null };
 type Note = { id: string; meeting_date: string; summary: string; follow_up: string | null };
@@ -239,7 +240,10 @@ const ParentMeetings = () => {
               <h2 className="text-lg font-heading font-semibold">שיחות קודמות</h2>
               {notes.length === 0 ? (
                 <Card className="border-foreground/30">
-                  <CardContent className="py-6 text-center text-muted-foreground">עדיין לא נכתבו רשמים משיחות הורים.</CardContent>
+                  <CardContent className="py-6 text-center text-muted-foreground">
+                    <Illustration name="empty-journal" className="mx-auto mb-2 h-28 w-auto" />
+                    עדיין לא נכתבו רשמים משיחות הורים.
+                  </CardContent>
                 </Card>
               ) : (
                 notes.map((n) => (
