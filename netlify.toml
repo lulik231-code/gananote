@@ -2,6 +2,11 @@
   command = "npm run build"
   publish = "dist"
 
+# Public client settings (the browser key is designed to be public; access is enforced by row level security).
+[build.environment]
+  VITE_SUPABASE_URL = "https://bqnbmmfvjdzcmruthsxt.supabase.co"
+  VITE_SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJxbmJtbWZ2amR6Y21ydXRoc3h0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1MDY4MzMsImV4cCI6MjA5OTA4MjgzM30.GTb11KjBrAMg_QBz83hHyAqEsgLZkOIrRi8-S_Fme84"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
