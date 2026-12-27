@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Send, Loader2, Trash2, PenLine, Save } from "lucide-react";
+import { Send, Loader2, Trash2, PenLine, Save, Mic, MicOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { categoryLabels, categoryColors } from "@/lib/categories";
 import { usePrivacy } from "@/contexts/PrivacyContext";
+import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
+import { maskNames, nameVariants } from "@/lib/mask-names";
 import { Illustration } from "@/components/Illustration";
 import { anonymizeText, deanonymizeText } from "@/lib/pii-anonymizer";
 import type { Tables } from "@/integrations/supabase/types";
@@ -47,6 +49,27 @@ const Observations = () => {
   const [manualCategory, setManualCategory] = useState("");
   const [tone, setTone] = useState<string>(NO_TONE);
   const [saving, setSaving] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState("");
+
+  // Voice input: the browser turns speech into text, so names are hidden from the text afterwards
+  // and the teacher is asked not to say them. Recording is available only once a child is chosen.
+  const variants = useMemo(() => nameVariants(children), [children]);
+  const onSpeech = useCallback((t: string) => setLiveTranscript(t), []);
+  const { isListening, isSupported, toggle: toggleRecording } = useSpeechRecognition({ lang: "he-IL", onResult: onSpeech });
+
+  useEffect(() => {
+    if (!isListening && liveTranscript) {
+      const { text: safe, masked } = maskNames(liveTranscript, variants);
+      setText((prev) => (prev ? prev + " " : "") + safe);
+      setLiveTranscript("");
+      if (masked) {
+        toast({
+          title: "הסתרנו שם בהקלטה",
+          description: "זיהינו שם של ילד/ה בטקסט והסתרנו אותו. כדאי לא להזכיר שמות בהקלטה.",
+        });
+      }
+    }
+  }, [isListening, liveTranscript]);
 
   useEffect(() => {
     if (!user) return;
@@ -275,20 +298,49 @@ const Observations = () => {
                 </SelectContent>
               </Select>
             </div>
-            <Textarea
-              placeholder='לדוגמה: "נועם בנה מגדל גבוה מאוד מקוביות ושיתף את חבריו בבנייה"'
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={4}
-              className="resize-none text-base"
-              aria-label="תוכן התצפית"
-            />
+            <div className="relative">
+              <Textarea
+                placeholder='לדוגמה: "הוא בנה מגדל גבוה מאוד מקוביות ושיתף את חבריו בבנייה"'
+                value={isListening ? text + (liveTranscript ? (text ? " " : "") + maskNames(liveTranscript, variants).text : "") : text}
+                onChange={(e) => setText(e.target.value)}
+                readOnly={isListening}
+                rows={4}
+                className={`resize-none text-base ${isSupported ? "pl-16" : ""}`}
+                aria-label="תוכן התצפית"
+              />
+              {isSupported && (
+                <Button
+                  type="button"
+                  variant={isListening ? "destructive" : "outline"}
+                  size="icon"
+                  disabled={!newChild && !isListening}
+                  onClick={toggleRecording}
+                  aria-label={isListening ? "עצירת הקלטה" : "התחלת הקלטה"}
+                  title={!newChild && !isListening ? "בחרי ילד/ה כדי להקליט" : isListening ? "עצירת הקלטה" : "התחלת הקלטה"}
+                  className={`absolute left-2 top-2 h-11 w-11 rounded-full ${isListening ? "animate-pulse" : "border-foreground/40"}`}
+                >
+                  {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                </Button>
+              )}
+            </div>
+            {isListening && (
+              <p role="status" className="text-sm font-medium text-destructive animate-pulse">
+                מקליטה... דברי כעת
+              </p>
+            )}
+            {isSupported && (
+              <p className="text-sm text-muted-foreground">
+                {!newChild && "כדי להקליט, בחרי קודם ילד/ה. "}
+                מטעמי אבטחת מידע, בוחרים ילד/ה לפני ההקלטה ולא מזכירים שמות בהקלטה. אפשר לומר "הוא" או "היא". ההקלטה מתומללת באמצעות
+                הדפדפן.
+              </p>
+            )}
             <div className="flex flex-wrap gap-3">
-              <Button onClick={saveWithoutAI} disabled={!text.trim() || saving || classifying} className="h-12 gap-2">
+              <Button onClick={saveWithoutAI} disabled={!text.trim() || saving || classifying || isListening} className="h-12 gap-2">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 שמירה כפי שכתבתי
               </Button>
-              <Button variant="outline" onClick={classifyText} disabled={!text.trim() || classifying || saving} className="h-12 gap-2 border-foreground/40">
+              <Button variant="outline" onClick={classifyText} disabled={!text.trim() || classifying || saving || isListening} className="h-12 gap-2 border-foreground/40">
                 {classifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 {classifying ? "מנסחת..." : "ניסוח מקצועי"}
               </Button>
