@@ -248,7 +248,7 @@ const Observations = () => {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Select value={newChild} onValueChange={setNewChild}>
                 <SelectTrigger className="h-11" aria-label="בחירת ילד/ה">
-                  <SelectValue placeholder="בחרי ילד/ה (אפשר גם לתת ל-AI לזהות)" />
+                  <SelectValue placeholder="בחרי ילד/ה, או תני למערכת לזהות" />
                 </SelectTrigger>
                 <SelectContent>
                   {children.map((c) => (
