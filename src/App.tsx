@@ -20,6 +20,7 @@ import Admin from "./pages/Admin";
 import Observations from "./pages/Observations";
 import Reports from "./pages/Reports";
 import ChildProfile from "./pages/ChildProfile";
+import ParentMeetings from "./pages/ParentMeetings";
 import ReadinessTracker from "./pages/ReadinessTracker";
 import Deadlines from "./pages/Deadlines";
 import Forms from "./pages/Forms";
@@ -53,6 +54,7 @@ const App = () => (
                 <Route path="/observations" element={protectedPage(<Observations />)} />
                 <Route path="/reports" element={protectedPage(<Reports />)} />
                 <Route path="/children/:id" element={protectedPage(<ChildProfile />)} />
+                <Route path="/children/:id/meetings" element={protectedPage(<ParentMeetings />)} />
                 <Route path="/forms" element={protectedPage(<Forms />)} />
                 <Route path="/readiness" element={protectedPage(<ReadinessTracker />)} />
                 <Route path="/deadlines" element={protectedPage(<Deadlines />)} />

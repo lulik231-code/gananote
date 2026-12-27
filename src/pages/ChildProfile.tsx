@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, ArrowRight, Send, Loader2, Bot, User as UserIcon, Star, PenLine, Archive } from "lucide-react";
+import { Trash2, ArrowRight, Send, Loader2, Bot, User as UserIcon, Star, PenLine, Archive, MessagesSquare } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
@@ -19,6 +19,7 @@ import { DevelopmentalAlertModal } from "@/components/DevelopmentalAlertModal";
 import { AIPedagogicalRecommendations } from "@/components/AIPedagogicalRecommendations";
 import { deanonymizeText } from "@/lib/pii-anonymizer";
 import { DOMAINS } from "@/lib/domains";
+import { ChildProgress } from "@/components/progress/ChildProgress";
 
 type Child = any; // children_identity view
 type Observation = any; // pedagogical_logs
@@ -276,12 +277,20 @@ const ChildProfile = () => {
               )}
             </div>
           </div>
-          <Button asChild className="h-11 gap-2">
-            <Link to="/observations">
-              <PenLine className="h-4 w-4" />
-              תיעוד חדש
-            </Link>
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button asChild className="h-11 gap-2">
+              <Link to="/observations">
+                <PenLine className="h-4 w-4" />
+                תיעוד חדש
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="h-11 gap-2 border-foreground/40">
+              <Link to={`/children/${id}/meetings`}>
+                <MessagesSquare className="h-4 w-4" />
+                שיחות הורים
+              </Link>
+            </Button>
+          </div>
         </div>
 
         <section aria-labelledby="dev-picture" className="space-y-3">
@@ -317,6 +326,8 @@ const ChildProfile = () => {
           </div>
           <p className="text-sm text-muted-foreground">היעדר תיעוד אינו מעיד על קושי התפתחותי.</p>
         </section>
+
+        <ChildProgress observations={observations} />
 
         <AIPedagogicalRecommendations
           childName={`${child.first_name} ${child.last_name || ""}`.trim()}

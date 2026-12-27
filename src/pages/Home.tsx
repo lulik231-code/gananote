@@ -31,6 +31,16 @@ const greeting = () => {
   return "ערב טוב";
 };
 
+// The week starts on Sunday. Dates are kept in local time so that "this week" matches the teacher's calendar.
+const localDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const weekStartDate = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - d.getDay());
+  return localDate(d);
+};
+const MAX_UNSEEN_SHOWN = 8;
+
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
 
 const Home = () => {
@@ -44,6 +54,7 @@ const Home = () => {
   const [children, setChildren] = useState<Child[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
+  const [seenThisWeek, setSeenThisWeek] = useState<Set<string>>(new Set());
 
   const activeYear = years.find((y) => y.is_active) || years[0] || null;
   // Years are ordered newest first: anything older than the newest one is an archive.
@@ -102,6 +113,19 @@ const Home = () => {
       setLogs([]);
     }
 
+    // Who has at least one observation since Sunday (a separate query, so a busy week cannot cut the list short)
+    if (kidList.length > 0) {
+      const { data: weekRows } = await supabase
+        .from("pedagogical_logs" as any)
+        .select("child_id")
+        .eq("user_id", user.id)
+        .in("child_id", kidList.map((k) => k.id))
+        .gte("observation_date", weekStartDate());
+      setSeenThisWeek(new Set(((weekRows || []) as unknown as { child_id: string }[]).map((r) => r.child_id)));
+    } else {
+      setSeenThisWeek(new Set());
+    }
+
     const today = new Date().toISOString().slice(0, 10);
     const { data: dl } = await supabase
       .from("deadlines")
@@ -148,6 +172,7 @@ const Home = () => {
     return out;
   }, [logs, childById]);
 
+  const unseen = children.filter((c) => !seenThisWeek.has(c.id));
   const firstName = (profile?.full_name || "").split(" ")[0];
 
   return (
@@ -236,6 +261,40 @@ const Home = () => {
                 </CardContent>
               </Card>
             </div>
+
+            {children.length > 0 && (
+              <Card className="border-gold">
+                <CardHeader>
+                  <CardTitle className="text-lg">את מי לא ראיתי השבוע?</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-1">
+                  {unseen.length === 0 ? (
+                    <p className="text-muted-foreground">כתבת תצפית על כל הילדים השבוע.</p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-muted-foreground">
+                        מאז יום ראשון עוד לא כתבת תצפית על {unseen.length} מתוך {children.length} ילדים.
+                      </p>
+                      {unseen.slice(0, MAX_UNSEEN_SHOWN).map((c) => (
+                        <Link
+                          key={c.id}
+                          to={`/children/${c.id}`}
+                          className="flex min-h-[48px] items-center justify-between rounded-lg px-3 hover:bg-accent"
+                        >
+                          <span className="font-medium">{maskName(c.first_name, c.last_name)}</span>
+                          <span className="text-sm text-muted-foreground">לכרטיס הילד</span>
+                        </Link>
+                      ))}
+                      {unseen.length > MAX_UNSEEN_SHOWN && (
+                        <Button asChild variant="link" className="h-11 px-0">
+                          <Link to="/children">ועוד {unseen.length - MAX_UNSEEN_SHOWN} ילדים, לרשימה המלאה</Link>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             {children.length === 0 ? (
               <Card className="border-foreground/30">

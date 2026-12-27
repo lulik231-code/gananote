@@ -192,7 +192,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </DialogContent>
       </Dialog>
 
-      <main className="flex-1 container px-4 py-6 md:pr-64">{children}</main>
+      <main className="flex-1 container px-4 py-6 pb-28 md:pb-6 md:pr-64">{children}</main>
 
       {location.pathname !== "/observations" && (
         <Link
