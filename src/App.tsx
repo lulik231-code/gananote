@@ -8,6 +8,7 @@ import { PrivacyProvider } from "@/contexts/PrivacyContext";
 import { AppLockProvider } from "@/contexts/AppLockContext";
 import { AppLockOverlay } from "@/components/AppLockOverlay";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { PreviewBanner } from "@/components/PreviewBanner";
 import Index from "./pages/Index";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -39,6 +40,7 @@ const App = () => (
         <AuthProvider>
           <PrivacyProvider>
             <AppLockProvider>
+              <PreviewBanner />
               <AppLockOverlay />
               <Routes>
                 <Route path="/login" element={<Login />} />
