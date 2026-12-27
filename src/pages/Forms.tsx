@@ -15,6 +15,7 @@ import { ClipboardList, Download, Loader2, Sparkles, Eraser, ShieldCheck, Check 
 import { useToast } from "@/hooks/use-toast";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { fillReferralDocx, emptyReferralValues, type ReferralValues } from "@/lib/forms/referralForm";
+import CustomForms from "@/components/forms/CustomForms";
 
 type Child = any; // children_identity view
 
@@ -60,6 +61,8 @@ const Forms = () => {
   const [aiText, setAiText] = useState<Record<string, string>>({});
   const [approved, setApproved] = useState(false);
   const [obsByCategory, setObsByCategory] = useState<Record<string, number>>({});
+  // Which form: the built-in referral questionnaire, or a form the teacher uploaded
+  const [formChoice, setFormChoice] = useState<"referral" | "custom">("referral");
 
   useEffect(() => {
     if (!user) return;
@@ -260,6 +263,19 @@ const Forms = () => {
           <h1 className="text-2xl font-heading font-bold">טפסים</h1>
         </div>
 
+        <div className="flex flex-wrap gap-2" role="group" aria-label="בחירת טופס">
+          <Button variant={formChoice === "referral" ? "default" : "outline"} onClick={() => setFormChoice("referral")}>
+            שאלון הפניה (משרד החינוך)
+          </Button>
+          <Button variant={formChoice === "custom" ? "default" : "outline"} onClick={() => setFormChoice("custom")}>
+            הטפסים שלי
+          </Button>
+        </div>
+
+        {formChoice === "custom" ? (
+          <CustomForms kids={children} />
+        ) : (
+        <>
         <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
           <ShieldCheck className="h-4 w-4 mt-0.5 text-primary shrink-0" />
           <p>
@@ -489,6 +505,8 @@ const Forms = () => {
               ב-PDF ייפתח חלון הדפסה, ושם בוחרים "שמירה כ-PDF".
             </p>
           </>
+        )}
+        </>
         )}
       </div>
     </AppLayout>
