@@ -1,3 +1,4 @@
+import { friendlyUploadError, readFileBytes } from "@/lib/forms/readFile";
 import { Illustration } from "@/components/Illustration";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -150,7 +151,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
     let storedPath = "";
     try {
       setUploading("בודקת את הטופס...");
-      const bytes = await newFile.arrayBuffer();
+      const bytes = await readFileBytes(newFile, kind);
       const { data: allKids } = await supabase
         .from("children_identity" as any)
         .select("first_name, last_name")
@@ -226,7 +227,8 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
       await selectTemplate((row as any).id, true);
     } catch (e: any) {
       if (storedPath) await supabase.storage.from(BUCKET).remove([storedPath]);
-      toast({ title: "לא הצלחתי להעלות את הטופס", description: e.message, variant: "destructive" });
+      console.error("Form upload error:", e);
+      toast({ title: "לא הצלחתי להעלות את הטופס", description: friendlyUploadError(e), variant: "destructive" });
     } finally {
       setUploading("");
     }
