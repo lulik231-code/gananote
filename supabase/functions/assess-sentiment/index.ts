@@ -179,6 +179,7 @@ serve(async (req) => {
     return json({ rated, remaining: count ?? 0 });
   } catch (e) {
     console.error("assess-sentiment error:", e);
-    return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
+    const unauthorized = e instanceof Error && (e.message === "Unauthorized" || e.message === "Missing authorization");
+    return json({ error: unauthorized ? "נדרשת התחברות מחדש." : "אירעה שגיאה. נסי שוב בעוד רגע." }, unauthorized ? 401 : 500);
   }
 });

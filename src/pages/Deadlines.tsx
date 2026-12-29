@@ -178,7 +178,7 @@ const Deadlines = () => {
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <CalendarClock className="h-16 w-16 text-muted-foreground mb-4" />
           <h1 className="text-2xl font-heading font-bold mb-2">מועדים וועדות שנתיים</h1>
-          <p className="text-muted-foreground">יש ליצור שנת לימודים פעילה תחילה מעמוד הראשי.</p>
+          <p className="text-muted-foreground">יש ליצור שנת לימודים פעילה תחילה, בדף הילדים.</p>
         </div>
       </AppLayout>
     );
@@ -189,8 +189,8 @@ const Deadlines = () => {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-heading font-bold flex items-center gap-2">
-            <CalendarClock className="h-6 w-6 text-primary" />
-            מועדים וועדות שנתיים
+            <CalendarClock className="h-6 w-6" strokeWidth={1.5} />
+            יומן: מועדים וועדות שנתיים
           </h1>
           <p className="text-muted-foreground text-sm mt-1">{activeYear.name}: ניהול מועדי יעד, ועדות ותזכורות</p>
         </div>

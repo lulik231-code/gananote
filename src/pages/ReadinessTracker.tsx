@@ -136,7 +136,7 @@ const ReadinessTracker = () => {
   if (loading) {
     return (
       <AppLayout>
-        <div className="md:mr-56 flex items-center justify-center py-12">
+        <div className="flex items-center justify-center py-12">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       </AppLayout>
@@ -145,7 +145,7 @@ const ReadinessTracker = () => {
 
   return (
     <AppLayout>
-      <div className="md:mr-56 space-y-6">
+      <div className="space-y-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">

@@ -8,7 +8,9 @@ import { PrivacyProvider } from "@/contexts/PrivacyContext";
 import { AppLockProvider } from "@/contexts/AppLockContext";
 import { AppLockOverlay } from "@/components/AppLockOverlay";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { PreviewBanner } from "@/components/PreviewBanner";
 import Index from "./pages/Index";
+import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -18,6 +20,7 @@ import Admin from "./pages/Admin";
 import Observations from "./pages/Observations";
 import Reports from "./pages/Reports";
 import ChildProfile from "./pages/ChildProfile";
+import ParentMeetings from "./pages/ParentMeetings";
 import ReadinessTracker from "./pages/ReadinessTracker";
 import Deadlines from "./pages/Deadlines";
 import Forms from "./pages/Forms";
@@ -38,6 +41,7 @@ const App = () => (
         <AuthProvider>
           <PrivacyProvider>
             <AppLockProvider>
+              <PreviewBanner />
               <AppLockOverlay />
               <Routes>
                 <Route path="/login" element={<Login />} />
@@ -45,10 +49,12 @@ const App = () => (
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/expired" element={<Expired />} />
-                <Route path="/" element={protectedPage(<Index />)} />
+                <Route path="/" element={protectedPage(<Home />)} />
+                <Route path="/children" element={protectedPage(<Index />)} />
                 <Route path="/observations" element={protectedPage(<Observations />)} />
                 <Route path="/reports" element={protectedPage(<Reports />)} />
                 <Route path="/children/:id" element={protectedPage(<ChildProfile />)} />
+                <Route path="/children/:id/meetings" element={protectedPage(<ParentMeetings />)} />
                 <Route path="/forms" element={protectedPage(<Forms />)} />
                 <Route path="/readiness" element={protectedPage(<ReadinessTracker />)} />
                 <Route path="/deadlines" element={protectedPage(<Deadlines />)} />

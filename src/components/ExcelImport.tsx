@@ -6,6 +6,9 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import * as XLSX from "xlsx";
 
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_ROWS = 500;
+
 interface ExcelImportProps {
   userId: string;
   schoolYearId: string;
@@ -54,6 +57,13 @@ export const ExcelImport = ({ userId, schoolYearId, onImported }: ExcelImportPro
     const file = e.target.files?.[0];
     if (!file) return;
 
+    // The spreadsheet library has known issues with crafted files, so only small files are accepted.
+    if (file.size > MAX_FILE_BYTES) {
+      toast({ title: "הקובץ גדול מדי", description: "אפשר לייבא קובץ עד 2MB", variant: "destructive" });
+      e.target.value = "";
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
@@ -61,6 +71,11 @@ export const ExcelImport = ({ userId, schoolYearId, onImported }: ExcelImportPro
         const wb = XLSX.read(data, { type: "array", cellDates: true });
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows: any[] = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+        if (rows.length > MAX_ROWS) {
+          toast({ title: "יותר מדי שורות", description: `אפשר לייבא עד ${MAX_ROWS} ילדים בכל פעם`, variant: "destructive" });
+          return;
+        }
 
         if (rows.length === 0) {
           toast({ title: "הקובץ ריק", variant: "destructive" });
@@ -103,7 +118,8 @@ export const ExcelImport = ({ userId, schoolYearId, onImported }: ExcelImportPro
 
         setParsed(children);
       } catch (err: any) {
-        toast({ title: "שגיאה בקריאת הקובץ", description: err.message, variant: "destructive" });
+        console.error("Excel parse error:", err);
+        toast({ title: "שגיאה בקריאת הקובץ", description: "ודאי שהקובץ תקין ונסי שוב", variant: "destructive" });
       }
     };
     reader.readAsArrayBuffer(file);
@@ -130,7 +146,8 @@ export const ExcelImport = ({ userId, schoolYearId, onImported }: ExcelImportPro
       setOpen(false);
       onImported();
     } catch (err: any) {
-      toast({ title: "שגיאה בייבוא", description: err.message, variant: "destructive" });
+      console.error("Import error:", err);
+      toast({ title: "שגיאה בייבוא", description: "הייבוא לא הושלם. נסי שוב", variant: "destructive" });
     } finally {
       setImporting(false);
     }

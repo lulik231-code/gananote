@@ -6,49 +6,53 @@
 
 @layer base {
   :root {
-    --background: 210 25% 97%;
-    --foreground: 220 25% 15%;
+    /* Ink and gold on white (sketch style) */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 220 25% 15%;
+    --card-foreground: 0 0% 11%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 25% 15%;
+    --popover-foreground: 0 0% 11%;
 
-    --primary: 210 45% 45%;
+    --primary: 0 0% 11%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 20% 92%;
-    --secondary-foreground: 220 25% 15%;
+    --secondary: 41 68% 94%;
+    --secondary-foreground: 0 0% 11%;
 
-    --muted: 210 15% 94%;
-    --muted-foreground: 220 10% 50%;
+    --muted: 40 30% 96%;
+    --muted-foreground: 0 0% 29%;
 
-    --accent: 35 60% 92%;
-    --accent-foreground: 35 60% 30%;
+    --accent: 41 68% 89%;
+    --accent-foreground: 0 0% 11%;
 
-    --destructive: 0 65% 55%;
+    --destructive: 0 65% 45%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 210 15% 88%;
-    --input: 210 15% 88%;
-    --ring: 210 45% 45%;
+    --border: 0 0% 11%;
+    --input: 0 0% 78%;
+    --ring: 43 71% 42%;
+
+    --gold: 43 71% 42%;
+    --cream: 41 68% 89%;
 
     --radius: 0.75rem;
 
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 0 0% 11%;
+    --sidebar-primary: 0 0% 11%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 41 68% 89%;
+    --sidebar-accent-foreground: 0 0% 11%;
+    --sidebar-border: 0 0% 11%;
+    --sidebar-ring: 43 71% 42%;
 
-    --success: 145 50% 42%;
+    --success: 145 55% 30%;
     --success-foreground: 0 0% 100%;
-    --warning: 35 85% 55%;
-    --warning-foreground: 35 85% 15%;
+    --warning: 43 71% 42%;
+    --warning-foreground: 0 0% 11%;
   }
 
   .dark {
@@ -93,7 +97,7 @@
 
 @layer base {
   * {
-    @apply border-border;
+    @apply border-border/15;
   }
 
   html {
