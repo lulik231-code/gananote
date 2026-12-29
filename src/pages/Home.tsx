@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { categoryLabels } from "@/lib/categories";
 import { PenLine, Users, CalendarDays, Archive, Loader2 } from "lucide-react";
+import { isPastSchoolYear } from "@/lib/school-year";
 import { Illustration } from "@/components/Illustration";
 
 type Year = { id: string; name: string; is_active: boolean; created_at: string };
@@ -58,8 +59,8 @@ const Home = () => {
   const [seenThisWeek, setSeenThisWeek] = useState<Set<string>>(new Set());
 
   const activeYear = years.find((y) => y.is_active) || years[0] || null;
-  // Years are ordered newest first: anything older than the newest one is an archive.
-  const isArchive = !!activeYear && years.length > 0 && years[0].id !== activeYear.id;
+  // A year is an archive only after its September-to-June period is over and the next September has begun.
+  const isArchive = !!activeYear && isPastSchoolYear(activeYear.name);
 
   const load = useCallback(async () => {
     if (!user) return;

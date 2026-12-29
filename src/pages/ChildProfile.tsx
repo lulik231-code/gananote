@@ -22,6 +22,7 @@ import { DOMAINS } from "@/lib/domains";
 import { ChildProgress } from "@/components/progress/ChildProgress";
 import { Illustration } from "@/components/Illustration";
 import { useIsArchiveYear } from "@/hooks/use-archive";
+import { isPastSchoolYear } from "@/lib/school-year";
 import { ArchiveNotice } from "@/components/ArchiveNotice";
 
 type Child = any; // children_identity view
@@ -74,8 +75,9 @@ const ChildProfile = () => {
             .order("created_at", { ascending: false })
             .then(({ data: years }) => {
               if (!years) return;
-              setYearName(years.find((y) => y.id === data.school_year_id)?.name || "");
-              setIsArchive(years.length > 0 && years[0].id !== data.school_year_id);
+              const name = years.find((y) => y.id === data.school_year_id)?.name || "";
+              setYearName(name);
+              setIsArchive(!!name && isPastSchoolYear(name));
             });
         }
       });
