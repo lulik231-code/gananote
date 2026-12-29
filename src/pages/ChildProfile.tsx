@@ -21,6 +21,8 @@ import { deanonymizeText } from "@/lib/pii-anonymizer";
 import { DOMAINS } from "@/lib/domains";
 import { ChildProgress } from "@/components/progress/ChildProgress";
 import { Illustration } from "@/components/Illustration";
+import { useIsArchiveYear } from "@/hooks/use-archive";
+import { ArchiveNotice } from "@/components/ArchiveNotice";
 
 type Child = any; // children_identity view
 type Observation = any; // pedagogical_logs
@@ -46,6 +48,7 @@ const ChildProfile = () => {
     category: "",
   });
   const [alertShown, setAlertShown] = useState(false);
+  const isArchiveChild = useIsArchiveYear(child?.school_year_id);
   const [yearName, setYearName] = useState("");
   const [isArchive, setIsArchive] = useState(false);
   const [domainFilter, setDomainFilter] = useState("all");
@@ -279,12 +282,19 @@ const ChildProfile = () => {
             </div>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button asChild className="h-11 gap-2">
-              <Link to="/observations">
+            {isArchiveChild ? (
+              <Button className="h-11 gap-2" disabled>
                 <PenLine className="h-4 w-4" />
                 תיעוד חדש
-              </Link>
-            </Button>
+              </Button>
+            ) : (
+              <Button asChild className="h-11 gap-2">
+                <Link to="/observations">
+                  <PenLine className="h-4 w-4" />
+                  תיעוד חדש
+                </Link>
+              </Button>
+            )}
             <Button asChild variant="outline" className="h-11 gap-2 border-foreground/40">
               <Link to={`/children/${id}/meetings`}>
                 <MessagesSquare className="h-4 w-4" />
@@ -293,6 +303,8 @@ const ChildProfile = () => {
             </Button>
           </div>
         </div>
+
+        {isArchiveChild && <ArchiveNotice />}
 
         <section aria-labelledby="dev-picture" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
@@ -398,7 +410,7 @@ const ChildProfile = () => {
                       <CardContent className="py-3 space-y-1">
                         <div className="flex items-start justify-between">
                           <Badge className={categoryColors[o.category]}>{categoryLabels[o.category]}</Badge>
-                          <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקת תצפית" onClick={() => deleteObservation(o.id)}>
+                          <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקת תצפית" disabled={isArchiveChild} onClick={() => deleteObservation(o.id)}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>

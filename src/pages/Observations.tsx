@@ -13,6 +13,11 @@ import { categoryLabels, categoryColors } from "@/lib/categories";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { maskNames, nameVariants } from "@/lib/mask-names";
+import { groupRowText } from "@/lib/group-observation";
+import { useIsArchiveYear } from "@/hooks/use-archive";
+import { ArchiveNotice } from "@/components/ArchiveNotice";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Illustration } from "@/components/Illustration";
 import { anonymizeText, deanonymizeText } from "@/lib/pii-anonymizer";
 import type { Tables } from "@/integrations/supabase/types";
@@ -50,6 +55,12 @@ const Observations = () => {
   const [tone, setTone] = useState<string>(NO_TONE);
   const [saving, setSaving] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState("");
+  const [groupMode, setGroupMode] = useState(false);
+  const [groupIds, setGroupIds] = useState<string[]>([]);
+
+  const isArchive = useIsArchiveYear(activeYear?.id);
+  // A child chosen for the observation: one child, or at least one child in group mode
+  const hasChild = groupMode ? groupIds.length > 0 : !!newChild;
 
   // Voice input: the browser turns speech into text, so names are hidden from the text afterwards
   // and the teacher is asked not to say them. Recording is available only once a child is chosen.
@@ -221,29 +232,35 @@ const Observations = () => {
   // Saves the teacher's own words as they are: no AI needed, original text only
   const saveWithoutAI = async () => {
     if (!user || !text.trim() || saving) return;
-    const child = children.find((c) => c.id === newChild);
-    if (!child || !manualCategory) {
+    const chosen = groupMode ? children.filter((c) => groupIds.includes(c.id)) : children.filter((c) => c.id === newChild);
+    if (chosen.length === 0 || !manualCategory) {
       toast({ title: "חסר מידע לשמירה", description: "בחרי ילד/ה ותחום, ואז שמרי.", variant: "destructive" });
       return;
     }
+    if (isArchive) return;
     setSaving(true);
-    const row: Record<string, any> = {
-      user_id: user.id,
-      child_id: child.id,
-      category: manualCategory,
-      original_text: anonymizeText(text.trim(), child.first_name, child.last_name),
-      parsed_text: null,
-    };
-    if (VALID_SENTIMENTS.includes(tone)) row.sentiment = tone;
-    const { error } = await supabase.from("pedagogical_logs" as any).insert(row);
+    // One row per child, so each child's card shows the observation. In a group, other children's names are hidden.
+    const rows = chosen.map((child) => {
+      const row: Record<string, any> = {
+        user_id: user.id,
+        child_id: child.id,
+        category: manualCategory,
+        original_text: groupMode ? groupRowText(text, child, chosen) : anonymizeText(text.trim(), child.first_name, child.last_name),
+        parsed_text: null,
+      };
+      if (VALID_SENTIMENTS.includes(tone)) row.sentiment = tone;
+      return row;
+    });
+    const { error } = await supabase.from("pedagogical_logs" as any).insert(rows);
     setSaving(false);
     if (error) {
       console.error("Save observation error:", error);
       toast({ title: "התצפית לא נשמרה", description: "נסי שוב בעוד רגע. הטקסט שכתבת נשאר במקומו.", variant: "destructive" });
       return;
     }
-    toast({ title: "נשמר", description: "התצפית נשמרה כפי שכתבת אותה" });
+    toast({ title: "נשמר", description: chosen.length > 1 ? `התצפית נשמרה אצל ${chosen.length} ילדים` : "התצפית נשמרה כפי שכתבת אותה" });
     setText("");
+    setGroupIds([]);
     setTone(NO_TONE);
     fetchObservations();
   };
@@ -264,6 +281,8 @@ const Observations = () => {
           <h1 className="text-2xl font-heading font-bold">תצפית חדשה</h1>
         </div>
 
+        {isArchive && <ArchiveNotice />}
+
         <Card className="animate-fade-in border-foreground/30">
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
@@ -273,6 +292,26 @@ const Observations = () => {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {groupMode ? (
+                <div className="rounded-md border border-foreground/30 p-2 sm:col-span-2">
+                  <p className="mb-1 text-sm text-muted-foreground">בחרי את הילדים בתצפית ({groupIds.length} נבחרו)</p>
+                  <div className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+                    {children.map((c) => (
+                      <div key={c.id} className="flex min-h-[44px] items-center gap-3 rounded-md px-2 hover:bg-accent">
+                        <Checkbox
+                          id={`grp-${c.id}`}
+                          checked={groupIds.includes(c.id)}
+                          onCheckedChange={(v) => setGroupIds((prev) => (v === true ? [...prev, c.id] : prev.filter((x) => x !== c.id)))}
+                          className="h-5 w-5"
+                        />
+                        <Label htmlFor={`grp-${c.id}`} className="flex-1 cursor-pointer font-normal">
+                          {maskName(c.first_name, c.last_name)}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
               <Select value={newChild} onValueChange={setNewChild}>
                 <SelectTrigger className="h-11" aria-label="בחירת ילד/ה">
                   <SelectValue placeholder="בחרי ילד/ה, או תני למערכת לזהות" />
@@ -285,6 +324,7 @@ const Observations = () => {
                   ))}
                 </SelectContent>
               </Select>
+              )}
               <Select value={manualCategory} onValueChange={setManualCategory}>
                 <SelectTrigger className="h-11" aria-label="בחירת תחום">
                   <SelectValue placeholder="תחום (נדרש לשמירה בלי ניסוח)" />
@@ -298,6 +338,25 @@ const Observations = () => {
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex items-center gap-3">
+              <Checkbox
+                id="group-mode"
+                checked={groupMode}
+                onCheckedChange={(v) => {
+                  setGroupMode(v === true);
+                  setGroupIds([]);
+                }}
+                className="h-5 w-5"
+              />
+              <Label htmlFor="group-mode" className="cursor-pointer text-base font-normal">
+                תצפית קבוצתית (על כמה ילדים)
+              </Label>
+            </div>
+            {groupMode && (
+              <p className="text-sm text-muted-foreground">
+                התצפית נשמרת בכרטיס של כל ילד שנבחר, בנוסח שכתבת. שמות הילדים האחרים בקבוצה מוסתרים. ניסוח מקצועי זמין רק לתצפית על ילד אחד.
+              </p>
+            )}
             <div className="relative">
               <Textarea
                 placeholder='לדוגמה: "הוא בנה מגדל גבוה מאוד מקוביות ושיתף את חבריו בבנייה"'
@@ -313,10 +372,10 @@ const Observations = () => {
                   type="button"
                   variant={isListening ? "destructive" : "outline"}
                   size="icon"
-                  disabled={!newChild && !isListening}
+                  disabled={(!hasChild || isArchive) && !isListening}
                   onClick={toggleRecording}
                   aria-label={isListening ? "עצירת הקלטה" : "התחלת הקלטה"}
-                  title={!newChild && !isListening ? "בחרי ילד/ה כדי להקליט" : isListening ? "עצירת הקלטה" : "התחלת הקלטה"}
+                  title={!hasChild && !isListening ? "בחרי ילד/ה כדי להקליט" : isListening ? "עצירת הקלטה" : "התחלת הקלטה"}
                   className={`absolute left-2 top-2 h-11 w-11 rounded-full ${isListening ? "animate-pulse" : "border-foreground/40"}`}
                 >
                   {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
@@ -330,17 +389,17 @@ const Observations = () => {
             )}
             {isSupported && (
               <p className="text-sm text-muted-foreground">
-                {!newChild && "כדי להקליט, בחרי קודם ילד/ה. "}
+                {!hasChild && "כדי להקליט, בחרי קודם ילד/ה. "}
                 מטעמי אבטחת מידע, בוחרים ילד/ה לפני ההקלטה ולא מזכירים שמות בהקלטה. אפשר לומר "הוא" או "היא". ההקלטה מתומללת באמצעות
                 הדפדפן.
               </p>
             )}
             <div className="flex flex-wrap gap-3">
-              <Button onClick={saveWithoutAI} disabled={!text.trim() || saving || classifying || isListening} className="h-12 gap-2">
+              <Button onClick={saveWithoutAI} disabled={!text.trim() || saving || classifying || isListening || isArchive} className="h-12 gap-2">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 שמירה כפי שכתבתי
               </Button>
-              <Button variant="outline" onClick={classifyText} disabled={!text.trim() || classifying || saving || isListening} className="h-12 gap-2 border-foreground/40">
+              <Button variant="outline" onClick={classifyText} disabled={!text.trim() || classifying || saving || isListening || isArchive || groupMode} className="h-12 gap-2 border-foreground/40">
                 {classifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 {classifying ? "מנסחת..." : "ניסוח מקצועי"}
               </Button>
@@ -474,7 +533,7 @@ const Observations = () => {
                       </Badge>
                       <span className="text-xs text-muted-foreground">{new Date(obs.observation_date).toLocaleDateString("he-IL")}</span>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקת תצפית" onClick={() => deleteObservation(obs.id)}>
+                    <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label="מחיקת תצפית" disabled={isArchive} onClick={() => deleteObservation(obs.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
