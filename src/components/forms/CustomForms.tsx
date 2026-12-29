@@ -27,6 +27,7 @@ import {
 import {
   FIELD_KINDS,
   findChildName,
+  findChildMatch,
   isFieldKind,
   nameVariants,
   simpleValue,
@@ -158,14 +159,19 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
         .eq("user_id", user.id)
         .limit(1000);
       const variants = nameVariants((allKids as any[]) || []);
-      const stop = () => {
-        throw new Error("נראה שבטופס כבר כתוב שם של ילד מהגן. כדי לשמור על פרטיות, אפשר להעלות רק טופס ריק.");
+      const stop = (text: string) => {
+        const found = findChildMatch(text, variants);
+        const where = found ? ` נמצאה המילה "${found.name}" בקטע: "${found.context}".` : "";
+        throw new Error(
+          `נראה שבטופס כבר כתוב שם של ילד מהגן.${where} כדי לשמור על פרטיות, אפשר להעלות רק טופס ריק. אם זו מילה רגילה ולא שם הילד/ה, כתבי לי ואפתח אישור ידני.`,
+        );
       };
 
       let fields: TemplateField[] = [];
       let pageCount = 1;
       if (kind === "docx") {
-        if (findChildName(await docxText(bytes), variants)) stop();
+        const bodyText = await docxText(bytes);
+        if (findChildName(bodyText, variants)) stop(bodyText);
         const slots = await findDocxSlots(bytes);
         if (slots.length === 0) throw new Error("לא מצאתי בטופס מקומות לכתיבה (קווים, משבצות ריקות או טבלה).");
         setUploading("מזהה את השדות בטופס...");
@@ -188,7 +194,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
       } else {
         const pagesNow =
           kind === "pdf" ? await pdfToPages(bytes) : { pages: [await imageToPage(bytes, newFile.type)], text: "" };
-        if (pagesNow.text && findChildName(pagesNow.text, variants)) stop();
+        if (pagesNow.text && findChildName(pagesNow.text, variants)) stop(pagesNow.text);
         pageCount = pagesNow.pages.length;
         setUploading("מזהה את השדות בטופס...");
         const small = await Promise.all(pagesNow.pages.map((p) => smallCopy(p)));

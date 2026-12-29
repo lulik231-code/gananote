@@ -73,6 +73,20 @@ export function findChildName(text: string, variants: string[]): string {
   return "";
 }
 
+/** Like findChildName, but also returns a short piece of the text around the match, so the teacher can see what was found. */
+export function findChildMatch(text: string, variants: string[]): { name: string; context: string } | null {
+  for (const v of variants) {
+    const re = new RegExp(`(^|[^${LETTERS}])([${PREFIXES}]{0,2}${escapeRe(v)})(?![${LETTERS}])`, "i");
+    const m = re.exec(text);
+    if (!m) continue;
+    const start = m.index + m[1].length;
+    const from = Math.max(0, start - 25);
+    const to = Math.min(text.length, start + m[2].length + 25);
+    return { name: v, context: text.slice(from, to).replace(/\s+/g, " ").trim() };
+  }
+  return null;
+}
+
 const formatDate = (d: Date) => `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
 
 function ageOf(birth: string | null | undefined): string {
