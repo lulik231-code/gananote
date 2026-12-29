@@ -39,6 +39,9 @@ import {
 type Child = any; // children_identity view
 
 const BUCKET = "form-templates";
+// Thrown when a word in the form equals a child's name, to show the notice instead of an error
+class NameMatchStop extends Error {}
+
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_INSTRUCTION = 2000;
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -78,6 +81,9 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
   const [newName, setNewName] = useState("");
   const [newFile, setNewFile] = useState<File | null>(null);
   const [blankConfirmed, setBlankConfirmed] = useState(false);
+  // A word in the form equals a child's name: the teacher sees where, and can confirm it is an ordinary word
+  const [nameNotice, setNameNotice] = useState<{ name: string; context: string } | null>(null);
+  const [nameConfirmed, setNameConfirmed] = useState(false);
   const [uploading, setUploading] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   // Filling (held in memory only)
@@ -160,11 +166,10 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
         .limit(1000);
       const variants = nameVariants((allKids as any[]) || []);
       const stop = (text: string) => {
+        if (nameConfirmed) return; // the teacher confirmed it is an ordinary word; the server checks the field labels again
         const found = findChildMatch(text, variants);
-        const where = found ? ` נמצאה המילה "${found.name}" בקטע: "${found.context}".` : "";
-        throw new Error(
-          `נראה שבטופס כבר כתוב שם של ילד מהגן.${where} כדי לשמור על פרטיות, אפשר להעלות רק טופס ריק. אם זו מילה רגילה ולא שם הילד/ה, כתבי לי ואפתח אישור ידני.`,
-        );
+        setNameNotice(found || { name: "", context: "" });
+        throw new NameMatchStop();
       };
 
       let fields: TemplateField[] = [];
@@ -233,6 +238,11 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
       await selectTemplate((row as any).id, true);
     } catch (e: any) {
       if (storedPath) await supabase.storage.from(BUCKET).remove([storedPath]);
+      if (e instanceof NameMatchStop) {
+        // The notice under the file field explains it; no error toast
+        if (storedPath) await supabase.storage.from(BUCKET).remove([storedPath]);
+        return;
+      }
       console.error("Form upload error:", e);
       toast({ title: "לא הצלחתי להעלות את הטופס", description: friendlyUploadError(e), variant: "destructive" });
     } finally {
@@ -435,6 +445,8 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
                 onChange={(e) => {
                   setNewFile(e.target.files?.[0] || null);
                   setBlankConfirmed(false);
+                  setNameNotice(null);
+                  setNameConfirmed(false);
                 }}
               />
             </div>
@@ -445,6 +457,23 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
               <Label htmlFor="custom-form-blank" className="text-sm font-normal leading-6">
                 הטופס ריק, ואין בו שם או פרטים של ילד. כדי לזהות את השדות, תמונת הטופס נשלחת לשירות הבינה המלאכותית.
               </Label>
+            </div>
+          )}
+          {nameNotice && (
+            <div role="alert" className="space-y-2 rounded-lg border border-gold bg-accent/40 p-3 text-sm">
+              <p className="font-medium">בטופס נמצאה מילה שזהה לשם של ילד/ה בגן.</p>
+              {nameNotice.name && (
+                <p>
+                  המילה: "{nameNotice.name}". הקטע: "{nameNotice.context}".
+                </p>
+              )}
+              <p>אם זה שם של ילד/ה, יש להסיר אותו מהטופס ולהעלות מחדש. אם זו מילה רגילה והטופס ריק, אפשר לאשר.</p>
+              <div className="flex items-start gap-3">
+                <Checkbox id="custom-form-name-ok" checked={nameConfirmed} onCheckedChange={(c) => setNameConfirmed(c === true)} className="mt-1" />
+                <Label htmlFor="custom-form-name-ok" className="text-sm font-normal leading-6">
+                  זו מילה רגילה ולא שם של ילד/ה, והטופס ריק. אחרי האישור, ללחוץ שוב על העלאה.
+                </Label>
+              </div>
             </div>
           )}
           <Button onClick={upload} disabled={!newFile || !!uploading} className="gap-2">
