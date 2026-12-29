@@ -1,3 +1,4 @@
+import { maskNames } from "@/lib/mask-names";
 import { friendlyUploadError, readFileBytes } from "@/lib/forms/readFile";
 import { Illustration } from "@/components/Illustration";
 import { useEffect, useRef, useState } from "react";
@@ -182,7 +183,12 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
         setUploading("מזהה את השדות בטופס...");
         const data = await invoke(DETECT_FUNCTION, {
           mode: "docx",
-          slots: slots.map((s) => ({ id: s.id, label: s.label, context: s.context })),
+          // After the teacher confirmed that a word is not a name, that word is hidden before anything leaves the device
+          slots: slots.map((s) => ({
+            id: s.id,
+            label: nameConfirmed ? maskNames(s.label, variants).text : s.label,
+            context: nameConfirmed ? maskNames(s.context, variants).text : s.context,
+          })),
         });
         const byId = new Map<string, any>((data.fields || []).map((f: any) => [f.id, f]));
         fields = slots.map((s) => {
