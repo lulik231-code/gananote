@@ -24,6 +24,8 @@ export type TemplateField = {
   hint?: string;
   multiline: boolean;
   loc?: DocxLocator; // Word forms
+  // A cell of a rating table: one row of the table is one rating, and each option is a column
+  rating?: { row: string; criterion: string; option: string };
   page?: number; // PDF and scanned forms
   box?: Box;
 };

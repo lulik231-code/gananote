@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Download, Eye, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
 import { findDocxSlots, fillDocxBytes, docxText } from "@/lib/forms/customDocx";
+import { detectRatingRows, groupRatingRows, RATING_MARK } from "@/lib/forms/ratingRows";
 import {
   pdfToPages,
   imageToPage,
@@ -101,6 +102,9 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
   const [preview, setPreview] = useState<string[]>([]);
   const [overflow, setOverflow] = useState<string[]>([]);
   const [approved, setApproved] = useState(false);
+  // Rating tables: the option marked for each row (a field id, or "" for none), and the observation it is based on
+  const [ratingChoice, setRatingChoice] = useState<Record<string, string>>({});
+  const [ratingBasis, setRatingBasis] = useState<Record<string, string>>({});
   const docxPreview = useRef<HTMLDivElement>(null);
 
   const template = templates.find((t) => t.id === templateId);
@@ -127,6 +131,8 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
     setChildId("");
     setValues({});
     setAiText({});
+    setRatingChoice({});
+    setRatingBasis({});
     setInstruction("");
     setQuestions([]);
     setAnswers([]);
@@ -191,12 +197,16 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
           })),
         });
         const byId = new Map<string, any>((data.fields || []).map((f: any) => [f.id, f]));
+        const ratings = detectRatingRows(slots);
         fields = slots.map((s) => {
           const f = byId.get(s.id);
+          const rating = ratings.get(s.id);
           return {
             id: s.id,
             label: s.label,
-            kind: isFieldKind(f?.kind) ? f.kind : "teacher",
+            rating,
+            // A cell of a rating table is marked by the teacher (or suggested), it is never free text
+            kind: rating ? "teacher" : isFieldKind(f?.kind) ? f.kind : "teacher",
             hint: typeof f?.hint === "string" ? f.hint : "",
             multiline: s.multiline,
             loc: s.loc,
@@ -319,10 +329,25 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
     setValues((prev) => ({ ...prev, [id]: v }));
   };
 
-  const aiFields = (template?.fields || []).filter((f) => f.kind === "observation");
+  const ratingRows = groupRatingRows(template?.fields || []);
+  const textFields = (template?.fields || []).filter((f) => !f.rating);
+  const aiFields = textFields.filter((f) => f.kind === "observation");
+  const canAi = aiFields.length > 0 || ratingRows.length > 0;
+  // The marks that go into the form: one cell per rating row
+  const ratingValues = (): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const id of Object.values(ratingChoice)) if (id) out[id] = RATING_MARK;
+    return out;
+  };
+  const chooseRating = (rowId: string, fieldId: string) => {
+    setApproved(false);
+    setPreview([]);
+    setRatingChoice((prev) => ({ ...prev, [rowId]: fieldId }));
+    setRatingBasis((prev) => ({ ...prev, [rowId]: "" }));
+  };
 
   const fillWithAI = async (mode: "check" | "answers" | "skip" = "check") => {
-    if (!template || !child || aiFields.length === 0) return;
+    if (!template || !child || !canAi) return;
     setAiBusy(true);
     try {
       const body: Record<string, unknown> = {
@@ -330,6 +355,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
         form_name: template.name,
         instruction: instruction.trim(),
         fields: aiFields.map((f) => ({ id: f.id, label: f.label, hint: f.hint || "", multiline: f.multiline })),
+        rating_rows: ratingRows.map((r) => ({ id: r.id, criterion: r.criterion, options: r.options.map((o) => o.name) })),
       };
       if (mode === "check") body.check = true;
       if (mode === "answers") body.answers = questions.map((q, i) => ({ question: q, answer: (answers[i] || "").trim() }));
@@ -348,6 +374,19 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
       }
       setAiText(written);
       setValues((prev) => ({ ...prev, ...written }));
+      // Suggested marks: only for rows where the observations support one, each with its basis
+      const choice: Record<string, string> = {};
+      const basis: Record<string, string> = {};
+      for (const r of ratingRows) {
+        const sug = data.ratings?.[r.id];
+        const opt = sug && r.options.find((o) => o.name === sug.choice);
+        if (opt) {
+          choice[r.id] = opt.fieldId;
+          basis[r.id] = String(sug.basis || "");
+        }
+      }
+      setRatingChoice(choice);
+      setRatingBasis(basis);
       setQuestions([]);
       setAnswers([]);
       setApproved(false);
@@ -368,7 +407,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
   const buildDocx = async () => {
     if (!fileBytes || !template) throw new Error("הטופס עוד לא נטען");
     const slots = template.fields.filter((f) => f.loc).map((f) => ({ id: f.id, loc: f.loc! }));
-    return fillDocxBytes(fileBytes, slots, values);
+    return fillDocxBytes(fileBytes, slots, { ...values, ...ratingValues() });
   };
 
   const showPreview = async () => {
@@ -543,14 +582,14 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
                   </SelectContent>
                 </Select>
               </div>
-              {aiFields.length > 0 && (
+              {canAi && (
                 <Button onClick={() => fillWithAI("check")} disabled={!childId || aiBusy} className="gap-2">
                   {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                   {aiBusy ? "ממלא..." : "מילוי טיוטה מהתצפיות"}
                 </Button>
               )}
             </div>
-            {childId && aiFields.length > 0 && (
+            {childId && canAi && (
               <div className="space-y-1">
                 <Label htmlFor="custom-form-instruction">הנחיה למילוי (לא חובה)</Label>
                 <Textarea
@@ -589,7 +628,47 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
 
             {childId && (
               <div className="space-y-3">
-                {template.fields.map((f) => {
+                {ratingRows.length > 0 && (
+                  <div className="space-y-3 rounded-lg border border-foreground/20 p-3">
+                    <p className="text-sm font-medium">טבלאות דירוג</p>
+                    <p className="text-xs text-muted-foreground">
+                      ההצעות מבוססות על התצפיות בלבד. שורה בלי תיעוד נשארת ריקה. אפשר לשנות כל בחירה או לנקות אותה.
+                    </p>
+                    {ratingRows.map((r) => {
+                      const chosen = ratingChoice[r.id] || "";
+                      const basis = ratingBasis[r.id];
+                      return (
+                        <div key={r.id} className="space-y-1 border-t pt-2 first:border-t-0 first:pt-0" role="radiogroup" aria-label={r.criterion}>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm">{r.criterion}</span>
+                            {basis && <Badge variant="secondary">הצעה לפי תיעוד, ממתינה לאישור</Badge>}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                            {r.options.map((o) => (
+                              <label key={o.fieldId} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+                                <input
+                                  type="radio"
+                                  name={`rating-${r.id}`}
+                                  checked={chosen === o.fieldId}
+                                  onChange={() => chooseRating(r.id, o.fieldId)}
+                                  className="h-5 w-5 accent-foreground"
+                                />
+                                {o.name}
+                              </label>
+                            ))}
+                            {chosen && (
+                              <Button variant="ghost" size="sm" onClick={() => chooseRating(r.id, "")}>
+                                ניקוי
+                              </Button>
+                            )}
+                          </div>
+                          {basis && <p className="text-xs text-muted-foreground">הבסיס: {basis}</p>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {textFields.map((f) => {
                   const v = values[f.id] || "";
                   const fromAi = aiText[f.id] !== undefined && aiText[f.id] === v;
                   return (

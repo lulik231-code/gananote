@@ -20,6 +20,9 @@ export type DocxSlot = {
   context: string;
   multiline: boolean;
   loc: DocxLocator;
+  // For an empty table cell: the text of the row (the nearest cell before it) and of the column heading
+  rowLabel?: string;
+  colLabel?: string;
 };
 
 type El = Element;
@@ -107,6 +110,8 @@ export async function findDocxSlots(bytes: ArrayBuffer | Uint8Array): Promise<Do
             context: clip([before, rowText].filter(Boolean).join(" / "), 300),
             multiline: paras.length >= 2 || cells.length === 1,
             loc: { t: "cell", tbl: ti, row: ri, cell: ci },
+            rowLabel: cleanLabel(rowLabel),
+            colLabel: cleanLabel(colLabel),
           });
           return;
         }

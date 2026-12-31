@@ -20,6 +20,8 @@ const MAX_ANSWERS = 8;
 const MAX_ANSWER_LEN = 1000;
 const MAX_QUESTIONS = 6;
 const MAX_FIELDS = 80;
+const MAX_RATING_ROWS = 80;
+const MAX_OPTIONS = 8;
 
 const CATEGORY_HE: Record<string, string> = {
   gross_motor: "מוטוריקה גסה",
@@ -116,6 +118,7 @@ function buildMaterial(observations: string, instruction: string, answers: { que
 }
 
 type Field = { id: string; label: string; hint: string; multiline: boolean };
+type RatingRow = { id: string; criterion: string; options: string[] };
 
 // A teacher's own form: the browser sends only the descriptive fields (label and hint), and gets text for each.
 // This function stores nothing: it reads observations, returns questions or a draft, and only logs the usage count.
@@ -149,7 +152,16 @@ serve(async (req) => {
       .slice(0, MAX_FIELDS)
       .map((f: any) => ({ id: clean(f?.id, 20), label: clean(f?.label, 200), hint: clean(f?.hint, 200), multiline: f?.multiline === true }))
       .filter((f: Field) => /^[a-z0-9]{1,20}$/.test(f.id));
-    if (rawFields.length === 0) return json({ error: "אין בטופס שדות שממלאים מהתצפיות." }, 422);
+    // Rating rows of a table: one criterion and the options the teacher can mark. The function only suggests.
+    const rawRows: RatingRow[] = (Array.isArray(body?.rating_rows) ? body.rating_rows : [])
+      .slice(0, MAX_RATING_ROWS)
+      .map((r: any) => ({
+        id: clean(r?.id, 20),
+        criterion: clean(r?.criterion, 200),
+        options: (Array.isArray(r?.options) ? r.options : []).slice(0, MAX_OPTIONS).map((o: any) => clean(o, 40)).filter(Boolean),
+      }))
+      .filter((r: RatingRow) => /^[a-z0-9]{1,20}$/.test(r.id) && r.criterion && r.options.length >= 2);
+    if (rawFields.length === 0 && rawRows.length === 0) return json({ error: "אין בטופס שדות שממלאים מהתצפיות." }, 422);
 
     const { data: gate, error: gateError } = await supabase.rpc("check_and_log_ai_usage", {
       p_action: ACTION,
@@ -194,6 +206,7 @@ serve(async (req) => {
     const answers = rawAnswers.map((a) => ({ question: mask(a.question), answer: mask(a.answer) }));
     const fields = rawFields.map((f) => ({ ...f, label: mask(f.label), hint: mask(f.hint) }));
     const title = mask(formName);
+    const rows = rawRows.map((r) => ({ ...r, criterion: mask(r.criterion), options: r.options.map((o) => mask(o)) }));
 
     const observations = [...logs]
       .reverse()
@@ -212,7 +225,7 @@ serve(async (req) => {
     const genderNote = isGirl ? "הילדה" : isBoy ? "הילד" : "הילד/ה";
     const intro = `אתה עוזר לגננת למלא טופס שהיא העלתה${title ? `, "${title}"` : ""}, על סמך התצפיות שתיעדה על ${genderNote}.`;
 
-    if (check) {
+    if (check && fields.length > 0) {
       const checkPrompt = `${intro}
 ${privacyNote(genderNote)}
 השדות שצריך למלא:
@@ -264,30 +277,89 @@ ${privacyNote(genderNote)}
 השדות:
 ${fieldList}`;
 
-    const props: Record<string, unknown> = {};
-    for (const f of fields) props[f.id] = { type: "string" };
-
-    const result = await callAI(GEMINI_API_KEY, {
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: material },
-      ],
-      tools: [{
-        type: "function",
-        function: {
-          name: "fill_form",
-          description: "Draft text for each field of the form",
-          parameters: { type: "object", properties: props, required: fields.map((f) => f.id), additionalProperties: false },
-        },
-      }],
-      tool_choice: { type: "function", function: { name: "fill_form" } },
-    });
-    if (!result.ok) return json({ error: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד רגע." }, 503);
-
-    const parsed = toolArgs(result.data);
     const values: Record<string, string> = {};
-    for (const f of fields) values[f.id] = mask(String(parsed[f.id] ?? "")).replace(/[—–]/g, "-");
-    return json({ values, observation_count: logs.length });
+    if (fields.length > 0) {
+      const props: Record<string, unknown> = {};
+      for (const f of fields) props[f.id] = { type: "string" };
+
+      const result = await callAI(GEMINI_API_KEY, {
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: material },
+        ],
+        tools: [{
+          type: "function",
+          function: {
+            name: "fill_form",
+            description: "Draft text for each field of the form",
+            parameters: { type: "object", properties: props, required: fields.map((f) => f.id), additionalProperties: false },
+          },
+        }],
+        tool_choice: { type: "function", function: { name: "fill_form" } },
+      });
+      if (!result.ok) return json({ error: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד רגע." }, 503);
+
+      const parsed = toolArgs(result.data);
+      for (const f of fields) values[f.id] = mask(String(parsed[f.id] ?? "")).replace(/[—–]/g, "-");
+    }
+
+    // Suggested marks for the rating rows. An option is suggested only when the observations support it.
+    const ratings: Record<string, { choice: string; basis: string }> = {};
+    if (rows.length > 0) {
+      const rowList = rows.map((r) => `- ${r.id}: ${r.criterion} | אפשרויות: ${r.options.join(" / ")}`).join("\n");
+      const ratePrompt = `${intro}
+${privacyNote(genderNote)}
+לפניך שורות דירוג מהטופס. לכל שורה יש קריטריון ואפשרויות שהגננת מסמנת.
+כללים מחייבים:
+1. בחר אפשרות אחת לשורה רק אם בתצפיות או בהשלמות של הגננת יש מידע מפורש שתומך בה.
+2. אם אין מידע ברור על הקריטריון, החזר choice ריק. אל תנחש, ואל תסיק שהכול תקין מכך שלא תועד קושי.
+3. choice חייב להיות בדיוק אחת האפשרויות של אותה שורה, או מחרוזת ריקה.
+4. ב-basis כתוב משפט קצר אחד (עד 120 תווים) שמסביר על איזו תצפית ההצעה נשענת. אם choice ריק, basis ריק.
+5. אל תכתוב שמות או פרטים מזהים של ילדים. אל תשתמש במקף ארוך.
+השורות:
+${rowList}`;
+      const rated = await callAI(GEMINI_API_KEY, {
+        messages: [
+          { role: "system", content: ratePrompt },
+          { role: "user", content: material },
+        ],
+        tools: [{
+          type: "function",
+          function: {
+            name: "rate_rows",
+            description: "Suggested option for each rating row, only where the observations support it",
+            parameters: {
+              type: "object",
+              properties: {
+                ratings: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: { id: { type: "string" }, choice: { type: "string" }, basis: { type: "string" } },
+                    required: ["id", "choice", "basis"],
+                  },
+                },
+              },
+              required: ["ratings"],
+            },
+          },
+        }],
+        tool_choice: { type: "function", function: { name: "rate_rows" } },
+      });
+      if (!rated.ok) return json({ error: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד רגע." }, 503);
+      const got = toolArgs(rated.data).ratings;
+      const byId = new Map<string, RatingRow>(rows.map((r) => [r.id, r]));
+      for (const item of Array.isArray(got) ? got : []) {
+        const row = byId.get(clean(item?.id, 20));
+        if (!row) continue;
+        const choice = clean(item?.choice, 40);
+        if (!row.options.includes(choice)) continue; // only one of the options of this row counts
+        const basis = mask(clean(item?.basis, 160)).replace(/[—–]/g, "-");
+        if (!basis) continue; // a suggestion without a stated basis is not shown
+        ratings[row.id] = { choice, basis };
+      }
+    }
+    return json({ values, ratings, observation_count: logs.length });
   } catch (e) {
     console.error("fill-custom-form error:", e);
     const unauthorized = e instanceof Error && (e.message === "Unauthorized" || e.message === "Missing authorization");
