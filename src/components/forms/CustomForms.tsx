@@ -187,17 +187,18 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
         const slots = await findDocxSlots(bytes);
         if (slots.length === 0) throw new Error("לא מצאתי בטופס מקומות לכתיבה (קווים, משבצות ריקות או טבלה).");
         setUploading("מזהה את השדות בטופס...");
+        // Rating cells are known locally, so only the other places go to the server for classification
+        const ratings = detectRatingRows(slots);
         const data = await invoke(DETECT_FUNCTION, {
           mode: "docx",
           // After the teacher confirmed that a word is not a name, that word is hidden before anything leaves the device
-          slots: slots.map((s) => ({
+          slots: slots.filter((s) => !ratings.has(s.id)).map((s) => ({
             id: s.id,
             label: nameConfirmed ? maskNames(s.label, variants).text : s.label,
             context: nameConfirmed ? maskNames(s.context, variants).text : s.context,
           })),
         });
         const byId = new Map<string, any>((data.fields || []).map((f: any) => [f.id, f]));
-        const ratings = detectRatingRows(slots);
         fields = slots.map((s) => {
           const f = byId.get(s.id);
           const rating = ratings.get(s.id);

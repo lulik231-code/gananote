@@ -5,7 +5,7 @@ import JSZip from "jszip";
 // the same places so the downloaded file keeps the original layout.
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const MAX_SLOTS = 120;
+const MAX_SLOTS = 400;
 const BLANK_RUN = /_{3,}|\.{6,}|…{2,}/g;
 
 export type DocxLocator =
