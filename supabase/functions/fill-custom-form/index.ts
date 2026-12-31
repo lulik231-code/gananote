@@ -304,18 +304,20 @@ ${fieldList}`;
     }
 
     // Suggested marks for the rating rows. An option is suggested only when the observations support it.
-    const ratings: Record<string, { choice: string; basis: string }> = {};
+    const ratings: Record<string, { choice: string; basis: string; inferred: boolean }> = {};
     if (rows.length > 0) {
       const rowList = rows.map((r) => `- ${r.id}: ${r.criterion} | אפשרויות: ${r.options.join(" / ")}`).join("\n");
       const ratePrompt = `${intro}
 ${privacyNote(genderNote)}
 לפניך שורות דירוג מהטופס. לכל שורה יש קריטריון ואפשרויות שהגננת מסמנת.
 כללים מחייבים:
-1. בחר אפשרות אחת לשורה רק אם בתצפיות או בהשלמות של הגננת יש מידע מפורש שתומך בה.
-2. אם אין מידע ברור על הקריטריון, החזר choice ריק. אל תנחש, ואל תסיק שהכול תקין מכך שלא תועד קושי.
-3. choice חייב להיות בדיוק אחת האפשרויות של אותה שורה, או מחרוזת ריקה.
-4. ב-basis כתוב משפט קצר אחד (עד 120 תווים) שמסביר על איזו תצפית ההצעה נשענת. אם choice ריק, basis ריק.
-5. אל תכתוב שמות או פרטים מזהים של ילדים. אל תשתמש במקף ארוך.
+1. הגננת בדרך כלל לא כותבת תצפיות על הקריטריונים המדויקים של הטופס. מותר, ורצוי, להסיק מהתנהגות מתועדת אל קריטריון קרוב אליה: למשל ילד שנמנע מישיבה ליד שולחן יצירה או ממהר לעזוב אותו מצביע על קושי לשבת לאורך זמן, ועשוי להשפיע גם על קשב וריכוז. החלק הזה נקרא הסקה.
+2. בחר אפשרות לשורה רק אם יש בתצפיות התנהגות מתועדת, ישירה או קרובה, שתומכת בה. אם אין שום התנהגות רלוונטית, החזר choice ריק. אל תנחש, ואל תסיק שהכול תקין מכך שלא תועד קושי.
+3. אל תסיק אבחנות רפואיות או פסיכולוגיות, ואל תכתוב שם של הפרעה. הסקה היא רק על רמת התפקוד בקריטריון של השורה.
+4. choice חייב להיות בדיוק אחת האפשרויות של אותה שורה, או מחרוזת ריקה.
+5. inferred הוא true כשההצעה נשענת על הסקה מהתנהגות קרובה, ו-false כשהתצפית עוסקת ישירות בקריטריון.
+6. ב-basis כתוב משפט קצר אחד (עד 120 תווים) שמצטט או מתאר את ההתנהגות המתועדת. בהסקה ציין במפורש את ההתנהגות שממנה הסקת. אם choice ריק, basis ריק.
+7. אל תכתוב שמות או פרטים מזהים של ילדים. אל תשתמש במקף ארוך.
 השורות:
 ${rowList}`;
       const rated = await callAI(GEMINI_API_KEY, {
@@ -335,8 +337,8 @@ ${rowList}`;
                   type: "array",
                   items: {
                     type: "object",
-                    properties: { id: { type: "string" }, choice: { type: "string" }, basis: { type: "string" } },
-                    required: ["id", "choice", "basis"],
+                    properties: { id: { type: "string" }, choice: { type: "string" }, inferred: { type: "boolean" }, basis: { type: "string" } },
+                    required: ["id", "choice", "inferred", "basis"],
                   },
                 },
               },
@@ -356,7 +358,7 @@ ${rowList}`;
         if (!row.options.includes(choice)) continue; // only one of the options of this row counts
         const basis = mask(clean(item?.basis, 160)).replace(/[—–]/g, "-");
         if (!basis) continue; // a suggestion without a stated basis is not shown
-        ratings[row.id] = { choice, basis };
+        ratings[row.id] = { choice, basis, inferred: item?.inferred === true };
       }
     }
     return json({ values, ratings, observation_count: logs.length });

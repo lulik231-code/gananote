@@ -16,6 +16,15 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Download, Eye, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
 import { findDocxSlots, fillDocxBytes, docxText } from "@/lib/forms/customDocx";
+import {
+  DETAIL_KEYS,
+  DETAIL_LABELS,
+  clearDetails,
+  detailValues,
+  loadDetails,
+  saveDetails,
+  type TeacherDetails,
+} from "@/lib/forms/teacherDetails";
 import { detectRatingRows, groupRatingRows, RATING_MARK } from "@/lib/forms/ratingRows";
 import {
   pdfToPages,
@@ -105,7 +114,14 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
   // Rating tables: the option marked for each row (a field id, or "" for none), and the observation it is based on
   const [ratingChoice, setRatingChoice] = useState<Record<string, string>>({});
   const [ratingBasis, setRatingBasis] = useState<Record<string, string>>({});
+  const [ratingInferred, setRatingInferred] = useState<Record<string, boolean>>({});
   const docxPreview = useRef<HTMLDivElement>(null);
+  // The teacher's recurring details: kept only in this browser, never sent anywhere
+  const [details, setDetails] = useState<TeacherDetails>({});
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  useEffect(() => {
+    if (user) setDetails(loadDetails(user.id));
+  }, [user]);
 
   const template = templates.find((t) => t.id === templateId);
   const child = kids.find((k) => k.id === childId);
@@ -133,6 +149,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
     setAiText({});
     setRatingChoice({});
     setRatingBasis({});
+    setRatingInferred({});
     setInstruction("");
     setQuestions([]);
     setAnswers([]);
@@ -319,9 +336,10 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
     const next: Record<string, string> = {};
     for (const f of template.fields) {
       const v = simpleValue(f.kind, c, profile?.full_name || "");
-      if (v !== null) next[f.id] = v;
+      if (v) next[f.id] = v;
     }
-    setValues(next);
+    // Saved details are written here on the device, after nothing has been sent to the AI
+    setValues({ ...detailValues(template.fields, details), ...next });
   };
 
   const setValue = (id: string, v: string) => {
@@ -345,6 +363,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
     setPreview([]);
     setRatingChoice((prev) => ({ ...prev, [rowId]: fieldId }));
     setRatingBasis((prev) => ({ ...prev, [rowId]: "" }));
+    setRatingInferred((prev) => ({ ...prev, [rowId]: false }));
   };
 
   const fillWithAI = async (mode: "check" | "answers" | "skip" = "check") => {
@@ -378,16 +397,19 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
       // Suggested marks: only for rows where the observations support one, each with its basis
       const choice: Record<string, string> = {};
       const basis: Record<string, string> = {};
+      const inferred: Record<string, boolean> = {};
       for (const r of ratingRows) {
         const sug = data.ratings?.[r.id];
         const opt = sug && r.options.find((o) => o.name === sug.choice);
         if (opt) {
           choice[r.id] = opt.fieldId;
           basis[r.id] = String(sug.basis || "");
+          inferred[r.id] = sug.inferred === true;
         }
       }
       setRatingChoice(choice);
       setRatingBasis(basis);
+      setRatingInferred(inferred);
       setQuestions([]);
       setAnswers([]);
       setApproved(false);
@@ -467,6 +489,59 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader className="pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base">הפרטים שלי לטפסים</CardTitle>
+            <Button variant="outline" size="sm" onClick={() => setDetailsOpen((o) => !o)}>
+              {detailsOpen ? "סגירה" : Object.keys(details).length ? "עריכה" : "הוספה"}
+            </Button>
+          </div>
+        </CardHeader>
+        {detailsOpen && (
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              טלפון, כתובת הגן ועוד פרטים שחוזרים בטפסים. הם נשמרים רק במכשיר הזה, בדפדפן. הם לא עולים לשרת ולא נשלחים ל־AI,
+              ונכנסים לטופס אצלך במכשיר. במכשיר אחר או אחרי ניקוי הדפדפן צריך למלא אותם שוב. אל תכתבי כאן פרטים של ילדים.
+            </p>
+            {DETAIL_KEYS.map((k) => (
+              <div key={k} className="space-y-1">
+                <Label htmlFor={`my-detail-${k}`}>{DETAIL_LABELS[k]}</Label>
+                <Input
+                  id={`my-detail-${k}`}
+                  value={details[k] || ""}
+                  maxLength={120}
+                  onChange={(e) => setDetails((prev) => ({ ...prev, [k]: e.target.value }))}
+                />
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={() => {
+                  if (!user) return;
+                  saveDetails(user.id, details);
+                  setDetailsOpen(false);
+                  toast({ title: "הפרטים נשמרו במכשיר הזה" });
+                }}
+              >
+                שמירה במכשיר
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (!user) return;
+                  clearDetails(user.id);
+                  setDetails({});
+                  toast({ title: "הפרטים נמחקו מהמכשיר" });
+                }}
+              >
+                מחיקת הפרטים
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">העלאת טופס משלך</CardTitle>
@@ -633,7 +708,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
                   <div className="space-y-3 rounded-lg border border-foreground/20 p-3">
                     <p className="text-sm font-medium">טבלאות דירוג</p>
                     <p className="text-xs text-muted-foreground">
-                      ההצעות מבוססות על התצפיות בלבד. שורה בלי תיעוד נשארת ריקה. אפשר לשנות כל בחירה או לנקות אותה.
+                      ההצעות מבוססות על התצפיות בלבד. שורה בלי התנהגות רלוונטית בתיעוד נשארת ריקה. הסקה מסומנת בנפרד, ואפשר לשנות כל בחירה או לנקות אותה.
                     </p>
                     {ratingRows.map((r) => {
                       const chosen = ratingChoice[r.id] || "";
@@ -642,7 +717,11 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
                         <div key={r.id} className="space-y-1 border-t pt-2 first:border-t-0 first:pt-0" role="radiogroup" aria-label={r.criterion}>
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm">{r.criterion}</span>
-                            {basis && <Badge variant="secondary">הצעה לפי תיעוד, ממתינה לאישור</Badge>}
+                            {basis && (
+                              <Badge variant="secondary">
+                                {ratingInferred[r.id] ? "הסקה מהתנהגות קרובה, ממתינה לאישור" : "הצעה לפי תיעוד, ממתינה לאישור"}
+                              </Badge>
+                            )}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                             {r.options.map((o) => (
@@ -663,7 +742,11 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
                               </Button>
                             )}
                           </div>
-                          {basis && <p className="text-xs text-muted-foreground">הבסיס: {basis}</p>}
+                          {basis && (
+                            <p className="text-xs text-muted-foreground">
+                              {ratingInferred[r.id] ? "ההסקה נשענת על" : "הבסיס"}: {basis}
+                            </p>
+                          )}
                         </div>
                       );
                     })}
