@@ -69,9 +69,19 @@ const kindOfFile = (f: File): TemplateKind | null => {
   return null;
 };
 
-async function invoke(name: string, body: unknown) {
-  const { data, error } = await supabase.functions.invoke(name, { body });
+// A full fill of a long form can take over a minute; past this the teacher gets a clear message instead of waiting on nothing
+const FILL_TIMEOUT_MS = 150000;
+
+async function invoke(name: string, body: unknown, timeout?: number) {
+  const { data, error } = await supabase.functions.invoke(name, timeout ? { body, timeout } : { body });
   if (error) {
+    if (error.name === "FunctionsFetchError") {
+      throw new Error(
+        timeout
+          ? "המילוי לקח יותר מדי זמן או שהחיבור נקטע. כדאי להישאר במסך עד שהמילוי מסתיים, ולנסות שוב."
+          : "החיבור נקטע. נסי שוב.",
+      );
+    }
     // functions.invoke hides the body of non-2xx answers, so read it when possible
     const ctx: any = (error as any).context;
     const detail = ctx?.json ? await ctx.json().catch(() => null) : null;
@@ -379,7 +389,7 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
       };
       if (mode === "check") body.check = true;
       if (mode === "answers") body.answers = questions.map((q, i) => ({ question: q, answer: (answers[i] || "").trim() }));
-      const data = await invoke(FILL_FUNCTION, body);
+      const data = await invoke(FILL_FUNCTION, body, FILL_TIMEOUT_MS);
       if (Array.isArray(data?.questions) && data.questions.length > 0) {
         setQuestions(data.questions);
         setAnswers(data.questions.map(() => ""));
@@ -678,6 +688,12 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
                 />
               </div>
             )}
+            {aiBusy && (
+              <p className="flex items-center gap-2 rounded-lg border border-foreground/20 p-3 text-sm" role="status">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                ממלאת את הטופס מהתצפיות. בטופס ארוך זה יכול לקחת עד דקה או שתיים, כדאי להישאר במסך עד שמופיעה הודעה.
+              </p>
+            )}
             {questions.length > 0 && (
               <div className="space-y-3 rounded-lg border border-warning/50 bg-warning/5 p-3">
                 <p className="text-sm font-medium">כדי למלא את הטופס טוב, חסרים לי כמה פרטים:</p>
@@ -694,7 +710,10 @@ const CustomForms = ({ kids }: { kids: Child[] }) => {
                   </div>
                 ))}
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => fillWithAI("answers")} disabled={aiBusy}>מילוי עם ההשלמות</Button>
+                  <Button onClick={() => fillWithAI("answers")} disabled={aiBusy} className="gap-2">
+                    {aiBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                    מילוי עם ההשלמות
+                  </Button>
                   <Button variant="outline" onClick={() => fillWithAI("skip")} disabled={aiBusy}>
                     מילוי בלי להשלים
                   </Button>

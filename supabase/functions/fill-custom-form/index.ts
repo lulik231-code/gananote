@@ -277,12 +277,15 @@ ${privacyNote(genderNote)}
 השדות:
 ${fieldList}`;
 
+    // The text fields and the rating rows are sent to the AI at the same time, so a long form takes about half as long
     const values: Record<string, string> = {};
+    let fillCall: ReturnType<typeof callAI> | null = null;
+    let rateCall: ReturnType<typeof callAI> | null = null;
     if (fields.length > 0) {
       const props: Record<string, unknown> = {};
       for (const f of fields) props[f.id] = { type: "string" };
 
-      const result = await callAI(GEMINI_API_KEY, {
+      fillCall = callAI(GEMINI_API_KEY, {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: material },
@@ -297,10 +300,6 @@ ${fieldList}`;
         }],
         tool_choice: { type: "function", function: { name: "fill_form" } },
       });
-      if (!result.ok) return json({ error: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד רגע." }, 503);
-
-      const parsed = toolArgs(result.data);
-      for (const f of fields) values[f.id] = mask(String(parsed[f.id] ?? "")).replace(/[—–]/g, "-");
     }
 
     // Suggested marks for the rating rows. An option is suggested only when the observations support it.
@@ -320,7 +319,7 @@ ${privacyNote(genderNote)}
 7. אל תכתוב שמות או פרטים מזהים של ילדים. אל תשתמש במקף ארוך.
 השורות:
 ${rowList}`;
-      const rated = await callAI(GEMINI_API_KEY, {
+      rateCall = callAI(GEMINI_API_KEY, {
         messages: [
           { role: "system", content: ratePrompt },
           { role: "user", content: material },
@@ -348,7 +347,17 @@ ${rowList}`;
         }],
         tool_choice: { type: "function", function: { name: "rate_rows" } },
       });
-      if (!rated.ok) return json({ error: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד רגע." }, 503);
+    }
+
+    const [result, rated] = await Promise.all([fillCall, rateCall]);
+    if ((result && !result.ok) || (rated && !rated.ok)) {
+      return json({ error: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד רגע." }, 503);
+    }
+    if (result?.ok) {
+      const parsed = toolArgs(result.data);
+      for (const f of fields) values[f.id] = mask(String(parsed[f.id] ?? "")).replace(/[—–]/g, "-");
+    }
+    if (rated?.ok) {
       const got = toolArgs(rated.data).ratings;
       const byId = new Map<string, RatingRow>(rows.map((r) => [r.id, r]));
       for (const item of Array.isArray(got) ? got : []) {
