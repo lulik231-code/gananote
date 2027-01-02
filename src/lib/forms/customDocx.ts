@@ -90,6 +90,10 @@ export async function findDocxSlots(bytes: ArrayBuffer | Uint8Array): Promise<Do
     const before = previousText(body, tbl, paragraphs);
     rows.forEach((tr, ri) => {
       const cells = kids(tr, "tc");
+      // A value split over two empty cells after one label ("label | | ") is one place to write, not two.
+      // Rows with more empty cells are kept cell by cell, because they are usually rating options.
+      const isPlainEmpty = (c: El) => textOf(c) === "" && !hasSpecial(c) && all(c, "tbl").length === 0;
+      const emptyInRow = cells.filter(isPlainEmpty).length;
       cells.forEach((tc, ci) => {
         all(tc, "p").forEach((p) => inCell.add(p));
         if (all(tc, "tbl").length) return; // a cell holding a table is handled through the inner table
@@ -105,6 +109,8 @@ export async function findDocxSlots(bytes: ArrayBuffer | Uint8Array): Promise<Do
           let label = [rowLabel, colLabel].filter(Boolean).filter((v, k, a) => a.indexOf(v) === k).join(" / ");
           for (let k = ci + 1; k < cells.length && !label; k++) label = textOf(cells[k]);
           if (!label) label = before;
+          const prev = ci > 0 ? cells[ci - 1] : undefined;
+          if (emptyInRow === 2 && !colLabel && prev && isPlainEmpty(prev)) return;
           add({
             label: cleanLabel(label),
             context: clip([before, rowText].filter(Boolean).join(" / "), 300),

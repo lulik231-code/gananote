@@ -61,3 +61,19 @@ describe("teacher's own Word forms", () => {
     console.log(slots.length, slots.slice(0, 40).map((s) => `${s.loc.t}:${s.label}`).join(" | "));
   });
 });
+
+describe("a value split over two empty cells", () => {
+  it("is one place to write, while rows with more empty cells stay cell by cell", async () => {
+    const bytes = await makeDocx(
+      `<w:tbl><w:tr>${cell(p("שם הגננת"))}${cell(empty())}${cell(empty())}</w:tr>` +
+        `<w:tr>${cell(p("מייל"))}${cell(empty())}${cell(empty())}</w:tr></w:tbl>` +
+        `<w:tbl><w:tr>${cell(p("קריטריון"))}${cell(p("מצליח"))}${cell(p("מתקשה"))}${cell(p("מתקשה מאוד"))}</w:tr>` +
+        `<w:tr>${cell(p("יושב לאורך זמן"))}${cell(empty())}${cell(empty())}${cell(empty())}</w:tr></w:tbl>`,
+    );
+    const slots = await findDocxSlots(bytes);
+    const top = slots.filter((s) => s.loc.t === "cell" && s.loc.tbl === 0);
+    expect(top.map((s) => s.label)).toEqual(["שם הגננת", "מייל"]);
+    const rating = slots.filter((s) => s.loc.t === "cell" && s.loc.tbl === 1);
+    expect(rating).toHaveLength(3);
+  });
+});
